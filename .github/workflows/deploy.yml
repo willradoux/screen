@@ -1,19 +1,27 @@
 name: Deploy
 
-# Depois que o CI passa no main: monta só as imagens que mudaram (api, web, landing), guarda no
-# GHCR e atualiza a VPS por SSH. Só o serviço que mudou reinicia: mexer na LP ou no visual não
-# derruba ninguém da call. A VPS não compila nada.
+# Depois que o CI passa no main: monta as imagens da api e do web, guarda no GHCR
+# (ghcr.io/willradoux/screen-{api,web}:sha-<7>) e pede o deploy na VPS por SSH.
 #
-# Configuração (Settings > Secrets and variables > Actions), ver docs/infra/migrar-do-coolify.md:
-#   Variables: APP_DOMAIN, API_DOMAIN
-#   Secrets:   VPS_HOST, VPS_USER, VPS_SSH_KEY  (e VPS_PATH, se não for /opt/screen)
+# Na VPS, o script `deploy` (repo willradoux/devops) baixa as imagens, sobe com
+# `docker compose up --wait`, espera os healthchecks e, se algo falhar, volta
+# sozinho para a versão anterior. O resultado chega no #logs do Discord.
+# A chave SSH só consegue rodar "deploy <projeto> <tag>" (command= no authorized_keys).
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   VPS_HOST, VPS_SSH_KEY, VPS_KNOWN_HOSTS   acesso restrito ao deploy
+#   DISCORD_WEBHOOK_URL (opcional)            avisa quando a falha é antes da VPS (build, SSH)
+#
+# Códigos de saída do deploy: 0 ok · 1 falhou e voltou para a anterior · 2 entrada
+# inválida ou projeto inexistente · 3 falhou sem versão anterior · 4 outro deploy
+# em andamento · 5 estado indefinido (intervenção manual) · 255 falha de SSH
 
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
     branches: [main]
-  # Botão "Run workflow": monta e sobe tudo (por exemplo, depois de mudar um domínio).
+  # Botão "Run workflow": monta e sobe o commit atual do main.
   workflow_dispatch:
 
 concurrency:
@@ -24,56 +32,30 @@ permissions:
   contents: read
   packages: write
 
+env:
+  IMAGE_NS: ghcr.io/willradoux
+  API_URL: https://api.screen.willradoux.com
+  APP_URL: https://screen.willradoux.com
+
 jobs:
-  changes:
+  meta:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     outputs:
-      api: ${{ steps.pick.outputs.api }}
-      web: ${{ steps.pick.outputs.web }}
-      landing: ${{ steps.pick.outputs.landing }}
-      infra: ${{ steps.pick.outputs.infra }}
-      sha: ${{ steps.pick.outputs.sha }}
-      ready: ${{ steps.pick.outputs.ready }}
+      sha: ${{ steps.m.outputs.sha }}
+      tag: ${{ steps.m.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-          fetch-depth: 0
-      - id: pick
-        shell: bash
-        run: |
-          SHA=$(git rev-parse HEAD)
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          # Sem os domínios configurados no GitHub (antes da troca do Coolify), não faz nada.
-          if [ -z "${{ vars.API_DOMAIN }}" ] || [ -z "${{ vars.APP_DOMAIN }}" ]; then
-            echo "Deploy ainda não configurado (Variables APP_DOMAIN e API_DOMAIN): pulando."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "ready=true" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            for s in api web landing infra; do echo "$s=true" >> "$GITHUB_OUTPUT"; done
-            exit 0
-          fi
-          # O que mudou desde o último deploy que deu certo (ou desde o commit anterior).
-          BEFORE="${{ github.event.workflow_run.head_commit.id }}~1"
-          PREV=$(gh run list --workflow deploy.yml --branch main --status success --limit 1 --json headSha -q '.[0].headSha' 2>/dev/null || true)
-          [ -n "$PREV" ] && git cat-file -e "$PREV" 2>/dev/null && BEFORE="$PREV"
-          FILES=$(git diff --name-only "$BEFORE" "$SHA")
-          echo "$FILES"
-          has() { echo "$FILES" | grep -Eq "$1" && echo true || echo false; }
-          echo "api=$(has '^(apps/api/|packages/shared/|package-lock.json)')" >> "$GITHUB_OUTPUT"
-          echo "web=$(has '^(apps/web/|packages/shared/|package-lock.json)')" >> "$GITHUB_OUTPUT"
-          echo "landing=$(has '^(apps/web/(src/(features/landing|shared|styles|index.css|landing.tsx)|public/|landing.html|Dockerfile.landing|nginx.conf|vite.config.ts|package.json)|packages/shared/|package-lock.json)')" >> "$GITHUB_OUTPUT"
-          echo "infra=$(has '^infra/(docker-compose.yml|caddy/)')" >> "$GITHUB_OUTPUT"
+      - id: m
         env:
-          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${SHA:0:7}" >> "$GITHUB_OUTPUT"
 
   build:
-    needs: changes
-    if: needs.changes.outputs.ready == 'true'
+    needs: meta
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: true
       matrix:
@@ -82,72 +64,103 @@ jobs:
             dockerfile: apps/api/Dockerfile
           - name: web
             dockerfile: apps/web/Dockerfile
-          - name: landing
-            dockerfile: apps/web/Dockerfile.landing
     steps:
-      - name: Mudou?
-        id: on
-        shell: bash
-        run: echo "go=${{ needs.changes.outputs[matrix.name] }}" >> "$GITHUB_OUTPUT"
-      - if: steps.on.outputs.go == 'true'
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.changes.outputs.sha }}
-      - if: steps.on.outputs.go == 'true'
-        uses: docker/setup-buildx-action@v3
-      - if: steps.on.outputs.go == 'true'
-        uses: docker/login-action@v3
+          ref: ${{ needs.meta.outputs.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - if: steps.on.outputs.go == 'true'
-        uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v6
         with:
           context: .
           file: ${{ matrix.dockerfile }}
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/screen-${{ matrix.name }}:latest
-            ghcr.io/${{ github.repository_owner }}/screen-${{ matrix.name }}:${{ needs.changes.outputs.sha }}
-          # As URLs entram no JavaScript no build (web e landing); a API ignora.
+            ${{ env.IMAGE_NS }}/screen-${{ matrix.name }}:${{ needs.meta.outputs.tag }}
+            ${{ env.IMAGE_NS }}/screen-${{ matrix.name }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ needs.meta.outputs.sha }}
+          # As URLs entram no JavaScript no build do web; a API ignora.
           build-args: |
-            VITE_API_URL=https://${{ vars.API_DOMAIN }}/api/v1
-            VITE_SOCKET_URL=https://${{ vars.API_DOMAIN }}
-            VITE_LANDING_URL=https://${{ vars.APP_DOMAIN }}/
+            VITE_API_URL=${{ env.API_URL }}/api/v1
+            VITE_SOCKET_URL=${{ env.API_URL }}
+            VITE_LANDING_URL=${{ env.APP_URL }}/
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
   deploy:
-    needs: [changes, build]
-    # Sem o SSH configurado (VPS_HOST), as imagens ficam no GHCR e a VPS não é tocada.
-    if: needs.changes.outputs.ready == 'true'
+    needs: [meta, build]
     runs-on: ubuntu-latest
-    env:
-      HAS_SSH: ${{ secrets.VPS_HOST != '' }}
+    timeout-minutes: 20
+    outputs:
+      code: ${{ steps.ssh.outputs.code }}
     steps:
-      - name: SSH configurado?
-        if: env.HAS_SSH != 'true'
-        run: echo "Sem VPS_HOST nos Secrets - imagens publicadas, VPS nao atualizada."
-      - name: Atualiza a VPS (só o que mudou)
-        if: env.HAS_SSH == 'true'
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          script: |
-            set -e
-            cd "${{ secrets.VPS_PATH || '/opt/screen' }}"
-            git fetch --quiet origin main && git checkout --quiet "${{ needs.changes.outputs.sha }}"
-            C="docker compose -f infra/docker-compose.yml --env-file infra/.env"
-            S=""
-            [ "${{ needs.changes.outputs.api }}" = "true" ] && S="$S api"
-            [ "${{ needs.changes.outputs.web }}" = "true" ] && S="$S web"
-            [ "${{ needs.changes.outputs.landing }}" = "true" ] && S="$S landing"
-            [ -n "$S" ] && $C pull $S
-            # Recria só o que mudou de imagem ou de configuração (o resto nem reinicia).
-            $C up -d --remove-orphans
-            [ "${{ needs.changes.outputs.infra }}" = "true" ] && $C exec -T caddy caddy reload --config /etc/caddy/Caddyfile || true
-            docker image prune -f >/dev/null
-            $C ps
+      - name: Preparar chave SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy na VPS
+        id: ssh
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          code=0
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -o ConnectTimeout=20 -o ServerAliveInterval=15 \
+            "deploy@$VPS_HOST" "deploy screen $TAG" || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          case "$code" in
+            0) msg="ok" ;;
+            1) msg="falhou e voltou para a versão anterior" ;;
+            2) msg="recusado: entrada inválida ou projeto inexistente na VPS" ;;
+            3) msg="falhou e não havia versão anterior" ;;
+            4) msg="outro deploy estava em andamento" ;;
+            5) msg="estado indefinido: intervenção manual" ;;
+            255) msg="falha de SSH (host, chave ou known_hosts)" ;;
+            *) msg="código inesperado" ;;
+          esac
+          echo "### deploy screen $TAG: saída $code ($msg)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$code" -eq 0 ] || { echo "::error::deploy saiu $code: $msg"; exit 1; }
+
+      - name: Apagar chave SSH
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
+
+  # O servidor avisa o resultado do deploy no #logs. Aqui só avisamos as falhas que
+  # acontecem antes de chegar nele (build ou SSH), que ele não tem como ver.
+  avisar-falha:
+    needs: [meta, build, deploy]
+    if: >-
+      always() && needs.meta.result == 'success' &&
+      (needs.build.result == 'failure' || needs.deploy.outputs.code == '255' ||
+       (needs.deploy.result == 'failure' && needs.deploy.outputs.code == ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          BUILD: ${{ needs.build.result }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$DISCORD_WEBHOOK_URL" ] || { echo "sem DISCORD_WEBHOOK_URL: sem aviso"; exit 0; }
+          if [ "$BUILD" = "failure" ]; then t="❌ Build falhou — screen"; else t="❌ Deploy não chegou na VPS — screen"; fi
+          body=$(jq -n --arg t "$t" --arg d "Tag $TAG · [ver o run]($RUN_URL)" \
+            '{embeds:[{title:$t, description:$d, color:15158332, footer:{text:"devops · github actions"}}]}')
+          printf 'url = "%s"\n' "$DISCORD_WEBHOOK_URL" |
+            curl -fsS --max-time 15 -K - -H 'Content-Type: application/json' -d "$body" -o /dev/null ||
+            echo "::warning::não consegui avisar no Discord"
