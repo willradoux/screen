@@ -6,6 +6,13 @@ Versionamento: [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Corrigido
+
+- No celular, o card "Só ouvindo" de salas grandes fica legível (rostos menores em cima, texto sem
+  quebrar palavra) e não faz mais a página rolar para o lado.
+- A grade de câmeras escolhe as colunas pelo tamanho do palco: quadros do maior tamanho possível,
+  sem esticar nem cortar a imagem, e a última fileira centralizada, do celular ao computador.
+
 ## [0.4.0] - 2026-12-04
 
 ### Adicionado
