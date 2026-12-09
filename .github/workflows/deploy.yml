@@ -44,13 +44,23 @@ jobs:
     outputs:
       sha: ${{ steps.m.outputs.sha }}
       tag: ${{ steps.m.outputs.tag }}
+      title: ${{ steps.m.outputs.title }}
+      author: ${{ steps.m.outputs.author }}
     steps:
+      # Commit e autor vão como labels da imagem; o deploy na VPS lê e mostra no Discord.
       - id: m
         env:
           SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "tag=sha-${SHA:0:7}" >> "$GITHUB_OUTPUT"
+          info=$(gh api "repos/$REPO/commits/$SHA" --jq '[(.commit.message | split("\n")[0]), (.author.login // "")] | @tsv' || true)
+          title=$(printf '%s' "$info" | cut -f1 | tr -d '[:cntrl:]' | cut -c1-200)
+          author=$(printf '%s' "$info" | cut -f2 | tr -cd 'A-Za-z0-9-')
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+          echo "author=$author" >> "$GITHUB_OUTPUT"
 
   build:
     needs: meta
@@ -86,6 +96,9 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ needs.meta.outputs.sha }}
+            devops.commit.title=${{ needs.meta.outputs.title }}
+            devops.commit.author=${{ needs.meta.outputs.author }}
+            devops.run.url=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           # As URLs entram no JavaScript no build do web; a API ignora.
           build-args: |
             VITE_API_URL=${{ env.API_URL }}/api/v1
