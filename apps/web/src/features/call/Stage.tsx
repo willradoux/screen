@@ -12,6 +12,7 @@ import { usePersonTint } from '../../shared/lib/personColor';
 import { effectiveVolume, useAudioPrefs, type AudioSource } from './lib/audioPrefs';
 import { cameraQualityFor, screenQualityFor } from './lib/bigRoom';
 import { POSITION_CLASS, aspectRatioNumber, useVideoPrefs } from './lib/videoPrefs';
+import { bestGrid } from './lib/gridFit';
 import { ROLE_LABEL } from '../../shared/lib/moderation-rules';
 import { screenSharers, type Tile } from './useParticipants';
 import { ZoomPan } from './ZoomPan';
@@ -583,8 +584,58 @@ function pinnedPieces(all: Piece[], pinnedIds: readonly string[]): Piece[] {
   return [...found];
 }
 
-/** Colunas do mosaico: o mais perto de um quadrado (1, 2, 2, 2, 3, 3, ...). */
+/** Colunas do mosaico antes de medir o palco: o mais perto de um quadrado (1, 2, 2, 2, 3, 3, ...). */
 const columnsFor = (count: number) => Math.max(1, Math.ceil(Math.sqrt(count)));
+
+/** Espaço entre os quadros da grade (o mesmo `gap` do CSS de .stage-mosaic e .stage-pinned). */
+const GRID_GAP = 8;
+
+/** Mede a área de uma grade (e acompanha quando a janela, o painel ou o celular mudam). */
+function useBoxSize() {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      const { width, height } = entry.contentRect;
+      setBox((prev) =>
+        prev && Math.abs(prev.width - width) < 1 && Math.abs(prev.height - height) < 1
+          ? prev
+          : { width, height },
+      );
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [el]);
+  return [setEl, box] as const;
+}
+
+/**
+ * Colunas e tamanho dos quadros da grade. Medida a área, os quadros ficam do maior tamanho que
+ * cabe (ver bestGrid); antes de medir, a grade quadrada de sempre.
+ */
+function gridStyle(count: number, box: { width: number; height: number } | null) {
+  const fit = box ? bestGrid(box.width, box.height, count, GRID_GAP) : null;
+  if (!fit) {
+    return {
+      fitted: false,
+      style: {
+        '--cols': columnsFor(count),
+        '--cols-sm': count <= 2 ? 1 : 2,
+      } as React.CSSProperties,
+    };
+  }
+  return {
+    fitted: true,
+    style: {
+      '--cols': fit.cols,
+      '--cols-sm': fit.cols,
+      '--tile-w': `${fit.width}px`,
+      '--tile-h': `${fit.height}px`,
+    } as React.CSSProperties,
+  };
+}
 
 // Quem só ouve aparece como avatar (sem vídeo, leve): numa sala comum, todo mundo aparece.
 // Só numa sala cheia (live grande) quem não transmite vira o número "Só ouvindo: N".
@@ -616,6 +667,8 @@ export function Stage({
   onStageSelf?: () => void;
 }) {
   const [innerPins, setInnerPins] = useState<readonly string[]>([]);
+  const [mosaicRef, mosaicBox] = useBoxSize();
+  const [pinnedRef, pinnedBox] = useBoxSize();
   const pinnedIds = onPinnedChange ? (controlledPins ?? []) : innerPins;
   const setPinned = onPinnedChange ?? setInnerPins;
   // Quem falou por último continua grande no automático até outra pessoa falar.
@@ -805,6 +858,7 @@ export function Stage({
     const mains = pinned.length > 0 ? pinned : featured ? [featured] : [];
     const shown = new Set(mains);
     const rest = all.filter((p) => !shown.has(p));
+    const pinnedGrid = gridStyle(mains.length, pinnedBox);
     const cells = mains.map((p) => (
       <div key={p.key} className="stage-cell" style={{ viewTransitionName: transitionName(p.key) }}>
         <PieceView piece={p} extras={extras} />
@@ -818,14 +872,11 @@ export function Stage({
       >
         {mains.length > 1 ? (
           <div
+            ref={pinnedRef}
             className="stage-pinned"
             data-testid="pinned-grid"
-            style={
-              {
-                '--cols': columnsFor(mains.length),
-                '--cols-sm': mains.length <= 2 ? 1 : 2,
-              } as React.CSSProperties
-            }
+            data-fit={pinnedGrid.fitted || undefined}
+            style={pinnedGrid.style}
           >
             {cells}
           </div>
@@ -853,18 +904,16 @@ export function Stage({
     );
   }
 
-  const cols = columnsFor(all.length);
+  // O cartão de quem só ouve ocupa um lugar na grade, como um quadro.
+  const mosaic = gridStyle(all.length + (audience ? 1 : 0), mosaicBox);
   return (
     <div
+      ref={mosaicRef}
       className="stage-mosaic"
       data-layout="mosaic"
       data-dense={all.length >= 3 || undefined}
-      style={
-        {
-          '--cols': cols,
-          '--cols-sm': all.length <= 2 ? 1 : 2,
-        } as React.CSSProperties
-      }
+      data-fit={mosaic.fitted || undefined}
+      style={mosaic.style}
     >
       {all.map((p) => (
         <div

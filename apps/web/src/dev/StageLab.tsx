@@ -69,7 +69,35 @@ function person(identity: string, name: string, extra: Partial<Tile> = {}): Tile
   } as Tile;
 }
 
+const NAMES = [
+  'Ana',
+  'Beto',
+  'Caio',
+  'Duda',
+  'Edu',
+  'Fabi',
+  'Gui',
+  'Hana',
+  'Ivo',
+  'Juca',
+  'Kika',
+  'Lia',
+];
+
+/** N câmeras deitadas (webcam comum), para ver o mosaico crescer. */
+const cameras = (n: number): Tile[] =>
+  Array.from({ length: n }, (_, i) =>
+    person(`c${i}`, NAMES[i % NAMES.length]!, {
+      cameraPub: fakePub(1280, 720, (i * 47) % 360, 'Cam'),
+    }),
+  );
+
 const SCENES: { id: string; label: string; make: () => Tile[] }[] = [
+  ...[1, 2, 3, 4, 6, 9, 12].map((n) => ({
+    id: `cams${n}`,
+    label: `${n} ${n === 1 ? 'câmera' : 'câmeras'}`,
+    make: () => cameras(n),
+  })),
   {
     id: 'screen',
     label: 'Tela + câmera em pé + sem câmera',
@@ -110,6 +138,16 @@ const SCENES: { id: string; label: string; make: () => Tile[] }[] = [
       ),
     ],
   },
+  {
+    id: 'crowd-cams',
+    label: 'Sala grande com 3 câmeras (25 ouvindo)',
+    make: () => [
+      ...cameras(3),
+      ...Array.from({ length: 25 }, (_, i) =>
+        person(`q${i}`, NAMES[i % NAMES.length]!, { micOn: false, canPublish: false }),
+      ),
+    ],
+  },
 ];
 
 const SIZES = [
@@ -131,10 +169,14 @@ export default function Lab() {
 }
 
 function StageLab() {
-  const [scene, setScene] = useState(SCENES[0]!.id);
-  const [layout, setLayout] = useState<StageLayout>('auto');
-  const [lecture, setLecture] = useState(false);
-  const [size, setSize] = useState(SIZES[0]!.id);
+  // ?scene=cams4&layout=mosaic&size=phone abre direto numa combinação (bom para prints).
+  const query = new URLSearchParams(window.location.search);
+  const [scene, setScene] = useState(query.get('scene') ?? 'screen');
+  const [layout, setLayout] = useState<StageLayout>(
+    (query.get('layout') as StageLayout | null) ?? 'auto',
+  );
+  const [lecture, setLecture] = useState(query.has('lecture'));
+  const [size, setSize] = useState(query.get('size') ?? SIZES[0]!.id);
   const frame = SIZES.find((x) => x.id === size)!;
   const tiles = useMemo(() => SCENES.find((s) => s.id === scene)!.make(), [scene]);
 
