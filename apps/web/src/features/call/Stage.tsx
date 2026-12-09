@@ -695,21 +695,25 @@ export function Stage({
   const audience =
     hidden > 0 ? (
       <p className="stage-audience tabular" data-testid="audience-count">
-        <span className="stage-audience-faces" aria-hidden="true">
-          {tiles
-            .filter((t) => !visible.includes(t))
-            .slice(0, 4)
-            .map((t) => (
-              <Avatar key={t.identity} name={t.name} url={t.avatarUrl} size="md" />
-            ))}
-        </span>
-        <span className="min-w-0">
-          <span className="stage-audience-label">
-            {lectureMode ? 'Na plateia' : 'Só ouvindo'}
-            <span className="sr-only">:</span>
-          </span>{' '}
-          <span className="stage-audience-count">
-            {hidden} {hidden === 1 ? 'pessoa' : 'pessoas'}
+        {/* O cartão mede a própria largura (container) e se arruma: rostos ao lado do texto,
+            em cima dele ou some, conforme o espaço. */}
+        <span className="stage-audience-body">
+          <span className="stage-audience-faces" aria-hidden="true">
+            {tiles
+              .filter((t) => !visible.includes(t))
+              .slice(0, 4)
+              .map((t) => (
+                <Avatar key={t.identity} name={t.name} url={t.avatarUrl} size="md" />
+              ))}
+          </span>
+          <span className="stage-audience-text">
+            <span className="stage-audience-label">
+              {lectureMode ? 'Na plateia' : 'Só ouvindo'}
+              <span className="sr-only">:</span>
+            </span>{' '}
+            <span className="stage-audience-count">
+              {hidden} {hidden === 1 ? 'pessoa' : 'pessoas'}
+            </span>
           </span>
         </span>
       </p>

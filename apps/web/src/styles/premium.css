@@ -2529,18 +2529,36 @@ details[open] > .person-head .person-more {
   align-items: stretch;
 }
 
+/* Fora do cartão (palco vazio) o miolo não muda nada: rostos e texto lado a lado, como antes. */
+.stage-audience-body {
+  display: contents;
+}
+
+/*
+ * O cartão é um container: quem decide se os rostos vão ao lado, em cima ou somem é a largura
+ * do próprio cartão (antes era a do palco inteiro, e no celular os rostos espremiam o texto).
+ */
 .stage-audience-cell .stage-audience {
+  container: audience / size;
   position: static;
-  display: flex;
+  display: grid;
   width: 100%;
-  align-items: center;
-  gap: 16px;
+  place-items: center;
+  overflow: hidden;
   border-radius: 12px;
   background: var(--v3-card);
   box-shadow: inset 0 0 0 1px var(--v3-line);
-  padding: 14px 18px;
+  padding: 10px 8px;
   font-weight: 400;
   color: var(--v3-text);
+}
+
+.stage-audience-cell .stage-audience-body {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
 }
 
 .stage-audience-faces {
@@ -2557,9 +2575,14 @@ details[open] > .person-head .person-more {
   margin-left: 0;
 }
 
+.stage-audience-text {
+  min-width: 0;
+}
+
 .stage-audience-label {
   display: block;
   font-size: 13px;
+  white-space: nowrap;
   color: var(--v3-text-3);
 }
 
@@ -2567,11 +2590,52 @@ details[open] > .person-head .person-more {
   display: block;
   font-size: clamp(16px, 1.6vw, 24px);
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
-@container (max-width: 220px) {
+/* Cartão estreito (2 colunas no celular, miniatura): rostos menores em cima, texto embaixo. */
+@container audience (max-width: 300px) {
+  .stage-audience-cell .stage-audience-body {
+    flex-direction: column;
+    gap: 8px;
+    text-align: center;
+  }
+
+  .stage-audience-faces > * {
+    height: 28px;
+    width: 28px;
+    margin-left: -8px;
+    font-size: 11px;
+  }
+
+  .stage-audience-faces > :nth-child(n + 4) {
+    display: none;
+  }
+
+  .stage-audience-count {
+    font-size: 17px;
+  }
+}
+
+/* Miniatura bem pequena (faixa do celular) ou baixinha: só o texto, menor. O número pode ir para
+   a linha de baixo da palavra, mas nenhuma palavra é cortada. */
+@container audience (max-width: 130px) or (max-height: 90px) {
   .stage-audience-faces {
     display: none;
+  }
+
+  .stage-audience-cell .stage-audience-body {
+    gap: 2px;
+  }
+
+  .stage-audience-label {
+    font-size: 11px;
+  }
+
+  .stage-audience-count {
+    font-size: 14px;
+    line-height: 1.2;
+    white-space: normal;
   }
 }
 
