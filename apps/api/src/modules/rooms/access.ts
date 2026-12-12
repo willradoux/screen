@@ -106,6 +106,11 @@ export interface AccessDeps {
   tokenTtlSeconds: number;
   /** Ativa a sessão de mídia de lives em espera. */
   sessions?: Pick<MediaSessionService, 'ensureActive'>;
+  /**
+   * Se o bot já conectou e montou o cache de voz. Logo depois de a API reiniciar o cache está
+   * vazio; sem isto todo mundo levaria NOT_IN_VOICE. Sem a função, considera pronto.
+   */
+  discordReady?: () => boolean;
   now?: () => Date;
 }
 
@@ -117,7 +122,10 @@ export class RoomAccess {
     this.now = deps.now ?? (() => new Date());
   }
 
-  /** Avalia o acesso sem efeitos colaterais (usado por `GET /rooms/:id/access`). */
+  /**
+   * Avalia o acesso sem efeitos colaterais (usado por `GET /rooms/:id/access`). Lança
+   * `DISCORD_STARTING` (503) em live enquanto o bot não está pronto: é transitório, não recusa.
+   */
   async evaluate(room: RoomRecord, identity: Identity): Promise<AccessResult> {
     const userId = identity.user.id;
     const isStaff = ROLE_RANK[identity.role] >= ROLE_RANK.MOD;
@@ -147,6 +155,7 @@ export class RoomAccess {
     // Vale para todos, inclusive admins: nas lives não há moderação, então não há motivo
     // para entrar sem estar na call.
     if (room.type === 'LIVE') {
+      if (this.deps.discordReady && !this.deps.discordReady()) throw discordStarting();
       const channelId = room.voiceChannelId;
       if (!channelId || !this.deps.cache.isInChannel(userId, channelId)) {
         const name = channelId ? (await this.deps.gateway.getChannel(channelId))?.name : undefined;
@@ -229,6 +238,10 @@ export class RoomAccess {
     }
   }
 }
+
+/** O bot ainda está conectando: não dá para saber quem está na call. Tente de novo em instantes. */
+export const discordStarting = () =>
+  new AppError('DISCORD_STARTING', 503, 'O Screen está iniciando, tente em alguns segundos.');
 
 function refuse(
   reason: AccessReason,

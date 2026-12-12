@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import { connectDb, disconnectDb, pingDb } from './db/connection.js';
-import { createDiscordSystem } from './discord/bootstrap.js';
+import { createDiscordSystem, discordReadinessCheck } from './discord/bootstrap.js';
 import { VoiceCache } from './discord/voice-cache.js';
 import { AuditService, createAuditRepo } from './modules/audit/audit.service.js';
 import { createSessionRepo, createUserRepo } from './modules/auth/auth.repositories.js';
@@ -134,6 +134,7 @@ if (discord) {
     livekitPublicUrl: env.LIVEKIT_PUBLIC_URL,
     tokenTtlSeconds: env.JOIN_TOKEN_TTL_SECONDS,
     sessions: mediaSessions,
+    discordReady: discord.isReady,
   });
   roomsApi = {
     rooms,
@@ -208,7 +209,11 @@ if (discord) {
 const app = createApp(env, logger, {
   ...(devDiscord ? { dev: devRoutes(env, devDiscord) } : {}),
   ...(recordingService ? { recordings: { recordings: recordingService } } : {}),
-  readiness: { mongo: pingDb },
+  readiness: {
+    mongo: pingDb,
+    // Bot conectado e cache de voz montado (até lá as lives respondem DISCORD_STARTING).
+    ...(discord ? { discord: discordReadinessCheck(discord) } : {}),
+  },
   auth,
   ...(roomsApi ? { rooms: roomsApi } : {}),
   ...(moderationApi ? { moderation: moderationApi } : {}),

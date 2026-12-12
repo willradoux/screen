@@ -3,6 +3,13 @@ import { loadEnv } from '../../src/config/env.js';
 import { createDevDiscordApi, DevGateway } from '../../src/dev/dev-discord.js';
 import { DEV_PERSONAS, DEV_VOICE_CHANNEL } from '../../src/dev/personas.js';
 import { DiscordAuthError } from '../../src/modules/discord/discord-api.js';
+import { discordReadinessCheck } from '../../src/discord/bootstrap.js';
+import { VoiceCache } from '../../src/discord/voice-cache.js';
+import { createDevDiscordSystem } from '../../src/dev/dev-system.js';
+import { createLogger } from '../../src/shared/logger.js';
+import { MemoryRooms } from '../fixtures/bot-fakes.js';
+import { MemorySettings } from '../fixtures/fakes.js';
+import { MemoryParticipations } from '../fixtures/participations-fake.js';
 
 const secrets = {
   COOKIE_SECRET: 'x'.repeat(32),
@@ -57,5 +64,30 @@ describe('modo dev (Discord de mentira)', () => {
     expect(gateway.messages[0]).toMatchObject({ channelId: DEV_VOICE_CHANNEL, edited: true });
     expect(logs).toHaveLength(1);
     expect((await gateway.getMemberPermissions(DEV_PERSONAS[0]!.id)).isOwner).toBe(true);
+  });
+
+  it('o sistema do bot só fica pronto (GET /ready e lives) depois de montar o cache de voz', async () => {
+    const env = loadEnv({ ...secrets, NODE_ENV: 'development', DEV_FAKE_DISCORD: 'true' });
+    const system = createDevDiscordSystem(
+      env,
+      createLogger({ LOG_LEVEL: 'error', NODE_ENV: 'test' }),
+      {
+        rooms: new MemoryRooms(),
+        settings: new MemorySettings(),
+        voiceCache: new VoiceCache(),
+        participations: new MemoryParticipations(),
+        presence: {} as never,
+        audit: {} as never,
+        mediaSessions: { setOnChange() {}, start() {}, forget() {} } as never,
+      },
+    );
+    const check = discordReadinessCheck(system);
+    expect(system.isReady()).toBe(false);
+    await expect(check()).rejects.toThrow(/iniciando/);
+
+    await system.bot.start();
+    expect(system.isReady()).toBe(true);
+    await expect(check()).resolves.toBeUndefined();
+    system.meetingScheduler.stop();
   });
 });

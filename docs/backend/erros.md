@@ -107,6 +107,7 @@ Erros do handshake chegam em `connect_error.message`; erros de comandos, no ack 
 |---|---|---|
 | `LIVEKIT_UNAVAILABLE` | 502 | Falha no servidor de mídia |
 | `DISCORD_UNAVAILABLE` | 502 | Falha na API do Discord |
+| `DISCORD_STARTING` | 503 | A API acabou de iniciar e o bot ainda não montou o cache de quem está nas calls. Só em lives (`GET /rooms/:id/access`, `POST /rooms/:id/join`, `room:subscribe` de quem não está na sala). Transitório: tente de novo em alguns segundos. Não vai para o canal de logs |
 
 ## Como implementar
 

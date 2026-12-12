@@ -67,7 +67,7 @@ export function buildOpenApi(serverUrl = 'http://localhost:3000') {
           tags: ['Health'],
           summary: 'Readiness',
           description:
-            'Verifica as dependências (hoje: MongoDB). 200 se todas ok, 503 se alguma falhar. O corpo traz o estado de cada uma.',
+            'Verifica as dependências (MongoDB e, com o bot ligado, `discord`: bot conectado e cache de voz montado). 200 se todas ok, 503 se alguma falhar. O corpo traz o estado de cada uma.',
           operationId: 'getReady',
           responses: {
             '200': { description: 'Pronto', content: readyContent('ok') },
@@ -305,6 +305,7 @@ export function buildOpenApi(serverUrl = 'http://localhost:3000') {
             },
             '401': errorResponse('UNAUTHENTICATED'),
             '404': errorResponse('ROOM_NOT_FOUND'),
+            '503': errorResponse('DISCORD_STARTING (live, logo depois de a API iniciar)'),
           },
         },
       },
@@ -338,6 +339,7 @@ export function buildOpenApi(serverUrl = 'http://localhost:3000') {
             '409': errorResponse('ROOM_NOT_OPEN ou ROOM_FULL'),
             '429': errorResponse('RATE_LIMITED'),
             '502': errorResponse('LIVEKIT_UNAVAILABLE'),
+            '503': errorResponse('DISCORD_STARTING (live, logo depois de a API iniciar)'),
           },
         },
       },

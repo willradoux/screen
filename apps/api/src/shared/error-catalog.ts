@@ -19,6 +19,7 @@ const HINTS: Record<string, string> = {
   LIVEKIT_UNAVAILABLE:
     'O servidor de vídeo está fora do ar. Tente de novo em instantes; se persistir, avise um administrador.',
   DISCORD_UNAVAILABLE: 'O Discord está instável. Tente de novo em instantes.',
+  DISCORD_STARTING: 'Aguarde alguns segundos e tente de novo.',
   DISCORD_SEND_FAILED:
     'Dê ao bot as permissões Ver Canal, Enviar Mensagens e Inserir Links nesse canal.',
   ANNOUNCE_CHANNEL_NOT_SET: 'No painel, em Configurações, escolha o canal de avisos.',

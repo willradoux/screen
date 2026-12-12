@@ -160,7 +160,14 @@ export class MemoryBans implements BanRepo {
  * Sistema completo com dublês: login (Discord falso), bot (gateway falso),
  * salas, LiveKit falso e emissor de eventos que grava o que foi enviado.
  */
-export function buildRoomsApp(opts: { graceSeconds?: number; ownerIds?: string[] } = {}) {
+export function buildRoomsApp(
+  opts: {
+    graceSeconds?: number;
+    ownerIds?: string[];
+    /** Bot pronto (cache de voz montado). Padrão: sempre pronto. */
+    discordReady?: () => boolean;
+  } = {},
+) {
   const bot = buildBot();
   bot.configureLives();
   if (opts.graceSeconds !== undefined) bot.settings.settings.graceSeconds = opts.graceSeconds;
@@ -231,6 +238,7 @@ export function buildRoomsApp(opts: { graceSeconds?: number; ownerIds?: string[]
     tokenTtlSeconds: env.JOIN_TOKEN_TTL_SECONDS,
     sessions: media,
     now: bot.clock.now,
+    ...(opts.discordReady ? { discordReady: opts.discordReady } : {}),
   });
 
   const webhook = new LiveKitWebhookHandler({

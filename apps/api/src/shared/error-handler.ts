@@ -10,6 +10,9 @@ interface HttpLikeError {
   type?: string;
 }
 
+/** 5xx esperados e passageiros: não vão para o canal de logs (a API reiniciando não é incidente). */
+const TRANSIENT = new Set(['DISCORD_STARTING']);
+
 /** Converte qualquer erro no formato padrão (docs/backend/erros.md). */
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   let status = 500;
@@ -47,7 +50,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   }
 
   // Erro nosso (5xx): avisa o canal de logs com o código para achar nos logs do servidor.
-  if (status >= 500) {
+  if (status >= 500 && !TRANSIENT.has(code)) {
     const path = String(req.originalUrl ?? req.url ?? '').split('?')[0];
     opsLog.error(
       status === 500 ? 'Erro interno na API' : `Falha em um serviço externo (${code})`,

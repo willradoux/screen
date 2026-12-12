@@ -40,6 +40,11 @@ export interface BotParts {
 
 export interface DiscordSystem {
   bot: BotHandle;
+  /**
+   * `true` depois que o bot conectou e reconstruiu o cache de voz pela primeira vez. Antes disso
+   * o cache está vazio e "não está na call" seria mentira (ver `RoomAccess`).
+   */
+  isReady(): boolean;
   /** Quem entra e sai das calls (o modo dev usa para simular a call do Discord). */
   live: LiveVoiceHandler;
   gateway: DiscordGateway;
@@ -52,6 +57,13 @@ export interface DiscordSystem {
   voiceCache: VoiceCache;
   /** Escreve no canal de logs escolhido no painel. */
   opsLogger: DiscordOpsLogger;
+}
+
+/** Verificação do `GET /ready`: falha enquanto o bot não conectou e montou o cache de voz. */
+export function discordReadinessCheck(system: Pick<DiscordSystem, 'isReady'>) {
+  return async (): Promise<void> => {
+    if (!system.isReady()) throw new Error('bot do Discord ainda iniciando');
+  };
 }
 
 /** Monta o bot e tudo que ele usa. Só é chamado quando há `DISCORD_BOT_TOKEN`. */
@@ -206,11 +218,13 @@ export function assembleDiscordSystem(
 
   const opsLogger = new DiscordOpsLogger({ gateway, settings: repos.settings, guildId, logger });
 
+  let ready = false;
   const bot = makeBot({
     live,
     router,
     // Só liga o relógio das reuniões com o bot conectado (avisos e lembretes precisam dele).
     onReady: () => {
+      ready = true;
       meetingScheduler.start();
       deps.mediaSessions.start();
     },
@@ -218,6 +232,7 @@ export function assembleDiscordSystem(
 
   return {
     bot,
+    isReady: () => ready,
     live,
     gateway,
     roomService,

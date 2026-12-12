@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ADMIN_ROLE, MOD_ROLE } from '../fixtures/fakes.js';
 import { VOICE_1, VOICE_2, WEB_URL } from '../fixtures/bot-fakes.js';
 import { buildRoomsApp, type RoomsCtx } from '../fixtures/rooms-fakes.js';
+import { opsLog, type OpsEvent } from '../../src/shared/ops-log.js';
 
 const MEMBER_ID = '900000000000000001';
 const OTHER_ID = '900000000000000002';
@@ -315,6 +316,41 @@ describe('POST /rooms/:id/join (lives)', () => {
     const other = await loginAs(ctx, OTHER_ID);
     await ctx.live.handle({ userId: OTHER_ID, oldChannelId: null, newChannelId: VOICE_1 });
     expect((await post(other, ctx, `/rooms/${room.id}/join`)).status).toBe(200);
+  });
+});
+
+describe('bot ainda iniciando (cache de voz vazio)', () => {
+  it('live responde 503 DISCORD_STARTING em vez de NOT_IN_VOICE; depois de pronto, entra', async () => {
+    let ready = false;
+    const ops: OpsEvent[] = [];
+    opsLog.sink = (e) => void ops.push(e);
+    const ctx = buildRoomsApp({ discordReady: () => ready });
+    const room = await openLive(ctx);
+    const agent = await loginAs(ctx, MEMBER_ID);
+
+    const join = await post(agent, ctx, `/rooms/${room.id}/join`);
+    expect(join.status).toBe(503);
+    expect(join.body.error).toMatchObject({
+      code: 'DISCORD_STARTING',
+      message: 'O Screen está iniciando, tente em alguns segundos.',
+    });
+    expect(join.body.error.hint).toBeTruthy();
+    const access = await agent.get(`/api/v1/rooms/${room.id}/access`);
+    expect(access.status).toBe(503);
+    expect(access.body.error.code).toBe('DISCORD_STARTING');
+    // Não é incidente: não vai para o canal de logs.
+    opsLog.sink = null;
+    expect(ops.filter((e) => e.level === 'error')).toEqual([]);
+
+    ready = true;
+    expect((await post(agent, ctx, `/rooms/${room.id}/join`)).status).toBe(200);
+  });
+
+  it('reunião não depende do bot pronto', async () => {
+    const ctx = buildRoomsApp({ discordReady: () => false });
+    const room = await meeting(ctx);
+    const agent = await loginAs(ctx, MEMBER_ID);
+    expect((await post(agent, ctx, `/rooms/${room.id}/join`)).status).toBe(200);
   });
 });
 

@@ -85,7 +85,7 @@
       "get": {
         "tags": ["Health"],
         "summary": "Readiness",
-        "description": "Verifica as dependências (hoje: MongoDB). 200 se todas ok, 503 se alguma falhar. O corpo traz o estado de cada uma.",
+        "description": "Verifica as dependências (MongoDB e, com o bot ligado, `discord`: bot conectado e cache de voz montado). 200 se todas ok, 503 se alguma falhar. O corpo traz o estado de cada uma.",
         "operationId": "getReady",
         "responses": {
           "200": {
@@ -703,6 +703,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "DISCORD_STARTING (live, logo depois de a API iniciar)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -799,6 +809,16 @@
           },
           "502": {
             "description": "LIVEKIT_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DISCORD_STARTING (live, logo depois de a API iniciar)",
             "content": {
               "application/json": {
                 "schema": {
