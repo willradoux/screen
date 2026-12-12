@@ -8,6 +8,9 @@ import type { AccessResult, EndReason } from '../../shared/lib/types';
  *   checking ─▶ ready ─▶ joining ─▶ connected ─▶ disconnected
  *       │                                │             │
  *       └─▶ blocked (volta a checking)   └─▶ ended / removed (terminais)
+ *
+ * Se o servidor recusa no `join` (perdeu o acesso no último instante ou tropeço passageiro),
+ * `joining` volta a `checking`: a consulta de acesso mostra o bloqueio certo e fica perguntando.
  */
 export type Phase =
   | { kind: 'checking' }
@@ -53,6 +56,8 @@ export const initialSessionState: SessionState = {
 export type SessionAction =
   | { type: 'ACCESS_RESULT'; access: AccessResult; lectureMode: boolean }
   | { type: 'JOIN_STARTED' }
+  /** O `join` foi recusado por acesso ou tropeço passageiro: consulta o acesso de novo. */
+  | { type: 'RECHECK' }
   | { type: 'CONNECTED'; lectureMode: boolean }
   | { type: 'DISCONNECTED' }
   | { type: 'REPLACED' }
@@ -103,6 +108,9 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         return { ...state, phase: { kind: 'joining' } };
       }
       return state;
+
+    case 'RECHECK':
+      return phase.kind === 'joining' ? { ...state, phase: { kind: 'checking' } } : state;
 
     case 'CONNECTED':
       if (phase.kind !== 'joining') return state;

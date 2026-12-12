@@ -83,6 +83,16 @@ describe('sessionReducer: entrada na sala', () => {
     // RETRY só existe a partir do erro
     expect(sessionReducer(connected(), { type: 'RETRY' }).phase.kind).toBe('connected');
   });
+
+  it('join recusado por acesso volta a verificar (só enquanto entra)', () => {
+    const s = run(
+      { type: 'ACCESS_RESULT', access: ok, lectureMode: false },
+      { type: 'JOIN_STARTED' },
+      { type: 'RECHECK' },
+    );
+    expect(s.phase.kind).toBe('checking');
+    expect(sessionReducer(connected(), { type: 'RECHECK' }).phase.kind).toBe('connected');
+  });
 });
 
 describe('sessionReducer: durante a sala', () => {

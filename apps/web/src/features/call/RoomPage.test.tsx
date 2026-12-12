@@ -439,12 +439,73 @@ describe('RoomPage: minimizar a pílula de controles', () => {
 });
 
 describe('RoomPage: falhas ao entrar', () => {
-  it('o servidor recusa na hora do join (saiu da call no último instante)', async () => {
+  it('o servidor recusa na hora do join (saiu da call no último instante): vai para o bloqueio e fica consultando', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     setup();
-    vi.spyOn(api.rooms, 'join').mockRejectedValue(apiError(403, 'NOT_IN_VOICE'));
+    vi.spyOn(api.rooms, 'join').mockImplementation(async () => {
+      vi.mocked(api.rooms.access).mockResolvedValue({
+        canJoin: false,
+        reason: 'NOT_IN_VOICE',
+        hint: 'x',
+        voiceChannelName: 'Live 1',
+      });
+      throw apiError(403, 'NOT_IN_VOICE');
+    });
     await userEvent.click(await screen.findByRole('button', { name: /entrar na sala/i }));
-    expect(await screen.findByText(/Entre no canal de voz da live/i)).toBeInTheDocument();
+    // A mesma tela de quem chegou fora do canal (não a de erro genérico).
+    expect(
+      await screen.findByText(/Entre no canal de voz “Live 1” no Discord/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/não foi possível entrar na sala/i)).not.toBeInTheDocument();
     expect(lk.connect).not.toHaveBeenCalled();
+
+    // Voltou para o canal: a tela de entrada aparece sozinha.
+    vi.mocked(api.rooms.access).mockResolvedValue(allowed);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(await screen.findByRole('button', { name: /entrar na sala/i })).toBeInTheDocument();
+  });
+
+  it('tropeço passageiro no join (Discord iniciando): consulta de novo em vez da tela de erro', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setup();
+    const join = vi
+      .spyOn(api.rooms, 'join')
+      .mockRejectedValueOnce(apiError(503, 'DISCORD_STARTING'))
+      .mockResolvedValue(joinResult());
+    await userEvent.click(await screen.findByRole('button', { name: /entrar na sala/i }));
+    await waitFor(() => expect(join).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/não foi possível entrar na sala/i)).not.toBeInTheDocument();
+
+    const checks = vi.mocked(api.rooms.access).mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(vi.mocked(api.rooms.access).mock.calls.length).toBeGreaterThan(checks);
+    await enter();
+    expect(join).toHaveBeenCalledTimes(2);
+  });
+
+  it('bloqueado: tropeço passageiro na consulta mantém o bloqueio e continua consultando', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setup({
+      access: { canJoin: false, reason: 'NOT_IN_VOICE', hint: 'x', voiceChannelName: 'Live 1' },
+    });
+    await screen.findByText(/Entre no canal de voz/i);
+
+    vi.mocked(api.rooms.access).mockRejectedValueOnce(apiError(429, 'RATE_LIMITED'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(screen.getByText(/Entre no canal de voz/i)).toBeInTheDocument();
+    expect(screen.queryByText(/não foi possível entrar na sala/i)).not.toBeInTheDocument();
+
+    vi.mocked(api.rooms.access).mockResolvedValue(allowed);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(await screen.findByRole('button', { name: /entrar na sala/i })).toBeInTheDocument();
   });
 
   it('LiveKit fora do ar no join: erro com tentar de novo, e nada fica conectado', async () => {

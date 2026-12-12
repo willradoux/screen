@@ -98,6 +98,10 @@ export function useRoomSession(
   const [permissions, setPermissions] = useState<JoinResult['permissions'] | null>(null);
   const [participantsVersion, setParticipantsVersion] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  // Falhas passageiras seguidas ao consultar o acesso (Discord iniciando, limite de tentativas...).
+  const [accessRetry, setAccessRetry] = useState<AccessRetry>(NO_ACCESS_RETRY);
+  const accessRetryRef = useRef(accessRetry);
+  accessRetryRef.current = accessRetry;
   const [hands, setHands] = useState<RaisedHand[]>([]);
   const [recording, setRecording] = useState(false);
   const [captions, setCaptions] = useState<Caption[]>([]);
@@ -175,8 +179,18 @@ export function useRoomSession(
         depsRef.current.api.rooms.access(roomId),
       ]);
       setRoom(roomData);
+      setAccessRetry(NO_ACCESS_RETRY);
       dispatch({ type: 'ACCESS_RESULT', access, lectureMode: roomData.lectureMode });
     } catch (err) {
+      // Tropeço passageiro não vira tela de erro: bloqueado (esperando entrar no canal, a sala
+      // abrir...), continua perguntando; na primeira consulta, tenta mais algumas vezes.
+      if (
+        isTransientError(err) &&
+        (phaseRef.current === 'blocked' || accessRetryRef.current.count < ACCESS_MAX_RETRIES)
+      ) {
+        setAccessRetry((r) => ({ count: r.count + 1, afterMs: err.retryAfterMs }));
+        return;
+      }
       dispatch({
         type: 'FAILED',
         code: err instanceof ApiError ? err.code : 'UNKNOWN_ERROR',
@@ -187,8 +201,14 @@ export function useRoomSession(
 
   useEffect(() => {
     if (state.phase.kind !== 'checking') return;
-    void checkAccess();
-  }, [state.phase.kind, checkAccess, attempt]);
+    if (accessRetry.count === 0) {
+      void checkAccess();
+      return;
+    }
+    // Depois de um tropeço passageiro: espera um pouco antes de perguntar de novo.
+    const id = setTimeout(() => void checkAccess(), accessRetryDelayMs(accessRetry));
+    return () => clearTimeout(id);
+  }, [state.phase.kind, checkAccess, attempt, accessRetry]);
 
   // ---- 2. Bloqueio que pode passar sozinho: pergunta de novo de tempos em tempos ----
   const blockedAccess = state.phase.kind === 'blocked' ? state.phase.access : null;
@@ -196,9 +216,10 @@ export function useRoomSession(
     if (!blockedAccess) return;
     const interval = pollIntervalMs(blockedAccess);
     if (interval === null) return;
-    const id = setTimeout(() => void checkAccess(), interval);
+    // Uma consulta que tropeçou (accessRetry mudou) agenda a próxima do mesmo jeito.
+    const id = setTimeout(() => void checkAccess(), Math.max(interval, accessRetry.afterMs ?? 0));
     return () => clearTimeout(id);
-  }, [blockedAccess, checkAccess]);
+  }, [blockedAccess, checkAccess, accessRetry]);
 
   // ---- 3. Eventos do servidor ----
   const wireSocket = useCallback(
@@ -459,6 +480,15 @@ export function useRoomSession(
     } catch (err) {
       joinedRef.current = false;
       teardown();
+      if (err instanceof ApiError && (ACCESS_DENIED_CODES.has(err.code) || isTransientError(err))) {
+        // Perdeu o acesso no último instante (saiu do canal de voz, a sala lotou...) ou tropeço
+        // passageiro: volta a consultar o acesso, que mostra o bloqueio certo e fica perguntando.
+        setAccessRetry(
+          isTransientError(err) ? { count: 1, afterMs: err.retryAfterMs } : NO_ACCESS_RETRY,
+        );
+        dispatch({ type: 'RECHECK' });
+        return;
+      }
       dispatch({
         type: 'FAILED',
         code: err instanceof ApiError ? err.code : 'CONNECTION_FAILED',
@@ -553,6 +583,7 @@ export function useRoomSession(
 
   const retry = useCallback(() => {
     joinedRef.current = false;
+    setAccessRetry(NO_ACCESS_RETRY);
     dispatch({ type: 'RETRY' });
     setAttempt((n) => n + 1);
   }, []);
@@ -608,6 +639,42 @@ export interface RoomChat {
   vote: (pollId: string, option: number) => Promise<ChatAck>;
   close: (pollId: string) => Promise<ChatAck>;
   clear: (pollId: string) => Promise<ChatAck>;
+}
+
+/** Recusas do `join` que a consulta de acesso explica (e acompanha) melhor que a tela de erro. */
+const ACCESS_DENIED_CODES = new Set([
+  'NOT_IN_VOICE',
+  'ROOM_FULL',
+  'ROLE_NOT_ALLOWED',
+  'ROOM_NOT_OPEN',
+  'BANNED_FROM_ROOM',
+]);
+
+/** Erros que passam sozinhos em instantes: vale tentar de novo em vez de mostrar a tela de erro. */
+const TRANSIENT_CODES = new Set(['RATE_LIMITED', 'DISCORD_STARTING', 'DISCORD_UNAVAILABLE']);
+
+export function isTransientError(err: unknown): err is ApiError {
+  return (
+    err instanceof ApiError &&
+    (TRANSIENT_CODES.has(err.code) || err.status === 429 || err.status === 503)
+  );
+}
+
+interface AccessRetry {
+  /** Falhas passageiras seguidas (0 = nenhuma). */
+  count: number;
+  /** Quanto o servidor pediu para esperar (`Retry-After`), se pediu. */
+  afterMs?: number;
+}
+
+const NO_ACCESS_RETRY: AccessRetry = { count: 0 };
+
+/** Antes de desistir e mostrar o erro, na consulta inicial (bloqueado, tenta sempre). */
+const ACCESS_MAX_RETRIES = 5;
+
+/** Espera antes de consultar o acesso de novo: 2 s, 4 s, 8 s... até 30 s (ou o `Retry-After`). */
+function accessRetryDelayMs(r: AccessRetry): number {
+  return Math.max(r.afterMs ?? 0, Math.min(2_000 * 2 ** (r.count - 1), 30_000));
 }
 
 /**
