@@ -1,7 +1,7 @@
 {
   "name": "screem",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Transmissão de tela, câmera e reuniões para o Acelera DEV",
   "license": "MIT",
   "type": "module",

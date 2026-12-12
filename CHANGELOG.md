@@ -6,6 +6,8 @@ Versionamento: [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [0.4.1] - 2026-12-12
+
 ### Corrigido
 
 - No Mosaico, quem compartilha a tela fica com a área grande do palco e as outras pessoas numa
@@ -18,6 +20,22 @@ Versionamento: [SemVer](https://semver.org/lang/pt-BR/).
   gigante trocava a cada pessoa que falava).
 - No celular, o card "Só ouvindo" de salas grandes fica legível (rostos menores em cima, texto sem
   quebrar palavra) e não faz mais a página rolar para o lado.
+- "Conhecer o Screen" e a página de apresentação não recarregam mais sem parar nem levam para o
+  painel por engano.
+- Depois de muitas tentativas, ou numa rede compartilhada com muita gente, entrar na call não dá
+  mais "Algo deu errado": aparece uma mensagem clara pedindo para esperar uns segundos, e o limite
+  passa a contar por pessoa logada, não por rede.
+- Quem já está na call não cai mais numa tela de erro quando o servidor reinicia; e, se a conexão
+  cair de vez, a chamada é encerrada de verdade em vez de ficar parada.
+- Quando a entrada é recusada (você saiu do canal de voz, a sala lotou), aparece a tela de espera
+  com o motivo em vez de uma tela de erro.
+- Logo depois que o Screen reinicia, enquanto ainda conecta ao Discord, a sala avisa que está
+  iniciando e pede para tentar de novo em instantes.
+- Abrir a sala com o login do Discord perto de expirar não desloga mais.
+- Uma live que acabou de esvaziar não entra mais em espera bem na hora em que alguém está
+  entrando.
+- Quando a rede (VPN, firewall da empresa) bloqueia o vídeo, a mensagem explica o motivo em vez de
+  um erro genérico.
 
 ## [0.4.0] - 2026-12-04
 
@@ -137,7 +155,8 @@ Estado de `db3cb68` (publicado no GitHub).
 - Infra preparada para depois do lançamento (ainda não em uso): compose com Caddy, LP em
   container próprio e deploy pelo GitHub Actions com imagens no GHCR.
 
-[Não lançado]: https://github.com/willradoux/Screen/compare/v0.4.0...HEAD
+[Não lançado]: https://github.com/willradoux/Screen/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/willradoux/Screen/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/willradoux/Screen/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/willradoux/Screen/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/willradoux/Screen/compare/v0.2.0...v0.3.0
