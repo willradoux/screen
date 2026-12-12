@@ -2746,31 +2746,3 @@ html[data-intro='play'] .page-enter {
   object-fit: contain;
   background: #000;
 }
-
-/*
- * Palco medido (data-fit, ver lib/gridFit.ts): o número de colunas e o tamanho do quadro saem
- * da área real do palco, para os quadros serem os maiores que cabem (de 4:3 a 16:9). A grade
- * fica no meio e a última fileira incompleta também, sem buraco encostado num canto.
- */
-.stage-mosaic[data-fit][data-dense],
-.stage-pinned[data-fit] {
-  display: flex;
-  flex-wrap: wrap;
-  align-content: center;
-  justify-content: center;
-}
-
-.stage-mosaic[data-fit][data-dense] > .stage-cell,
-.stage-pinned[data-fit] > .stage-cell {
-  flex: none;
-  width: var(--tile-w);
-  height: var(--tile-h);
-}
-
-/* Com 1 ou 2 vídeos cada um ocupa a célula toda no formato real; o cartão de quem só ouve
-   fica do tamanho de um quadro, no meio da célula. */
-.stage-mosaic[data-fit]:not([data-dense]) > .stage-audience-cell {
-  width: var(--tile-w);
-  height: var(--tile-h);
-  place-self: center;
-}
