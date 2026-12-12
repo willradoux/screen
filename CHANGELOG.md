@@ -8,6 +8,14 @@ Versionamento: [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Corrigido
 
+- No Mosaico, quem compartilha a tela fica com a área grande do palco e as outras pessoas numa
+  coluna ao lado (no celular, embaixo). Antes a tela virava um quadro do mesmo tamanho dos avatares
+  e chegava borrada (o vídeo vem na resolução do tamanho do quadro). O palco não mede mais a tela
+  para montar a grade, então não pisca quando entra ou sai gente.
+- Quem está só no áudio, com vídeo ou tela no palco, aparece num quadro compacto (avatar, nome e
+  microfone) em vez de um quadro enorme com o avatar no meio.
+- No Automático, sem nenhuma câmera ou tela ligada, fica o mosaico de avatares (antes um avatar
+  gigante trocava a cada pessoa que falava).
 - No celular, o card "Só ouvindo" de salas grandes fica legível (rostos menores em cima, texto sem
   quebrar palavra) e não faz mais a página rolar para o lado.
 

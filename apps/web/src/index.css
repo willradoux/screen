@@ -2723,12 +2723,14 @@ html[data-intro='play'] .page-enter {
    grade uniforme, sem buracos e sem faixas pretas. Com 1 ou 2, o formato real da transmissão.
    Os fixados (2 ou mais) seguem a mesma regra: todos do mesmo tamanho. */
 .stage-mosaic[data-dense] .stage-cell,
+.stage-split-main[data-dense] .stage-cell,
 .stage-pinned .stage-cell {
   container-type: normal;
   place-items: stretch;
 }
 
 .stage-mosaic[data-dense] .stage-tile,
+.stage-split-main[data-dense] .stage-tile,
 .stage-pinned .stage-tile {
   aspect-ratio: auto;
   height: 100%;
@@ -2737,12 +2739,165 @@ html[data-intro='play'] .page-enter {
 }
 
 .stage-mosaic[data-dense] .stage-tile video,
+.stage-split-main[data-dense] .stage-tile video,
 .stage-pinned .stage-tile video {
   object-fit: cover;
 }
 
 .stage-mosaic[data-dense] .stage-tile-screen video,
+.stage-split-main[data-dense] .stage-tile-screen video,
 .stage-pinned .stage-tile-screen video {
   object-fit: contain;
   background: #000;
+}
+
+/*
+ * Mosaico com tela compartilhada (ou câmeras e gente só no áudio): os vídeos ficam com a área
+ * grande e as outras pessoas numa coluna ao lado (no celular em pé, embaixo). Só grid do CSS,
+ * sem medir o palco no JS: o tamanho de cada coisa sai do palco, nunca do próprio conteúdo
+ * (medir e reajustar a grade é o que fazia o palco piscar com muita gente).
+ */
+.stage-split {
+  position: relative;
+  display: grid;
+  height: calc(100cqh - 4px);
+  grid-template-columns: minmax(0, 1fr) clamp(176px, 19cqw, 272px);
+  gap: 8px;
+}
+
+.stage-split-main {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.stage-side {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.stage-side > .stage-side-item {
+  display: block;
+  flex: none;
+  container-type: normal;
+}
+
+/* Câmera na coluna: um quadro 16:9 na largura da coluna. */
+.stage-side > .stage-side-item > .stage-tile {
+  width: 100%;
+  max-height: none;
+  aspect-ratio: 16 / 9;
+}
+
+.stage-side .stage-tile video {
+  object-fit: cover;
+}
+
+.stage-side > .stage-audience-cell {
+  height: 96px;
+}
+
+/* Quadro compacto de quem está só no áudio: avatar, nome e microfone numa linha. */
+.stage-side > .stage-side-item > .stage-tile[data-compact] {
+  display: flex;
+  height: 56px;
+  aspect-ratio: auto;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 10px 8px;
+}
+
+.stage-tile[data-compact] > :first-child {
+  flex: none;
+}
+
+.stage-tile.stage-tile-empty[data-compact] .avatar {
+  height: 34px !important;
+  width: 34px !important;
+  font-size: 14px !important;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.35);
+}
+
+.stage-tile[data-compact] .stage-caption {
+  position: static;
+  min-width: 0;
+  flex: 1;
+  background: none;
+  padding: 0;
+}
+
+.stage-tile[data-compact] .tile-tools {
+  position: static;
+  order: 2;
+}
+
+/* No compacto fica só o botão de opções (fixar está no menu dele); o alfinete só aparece se
+   a pessoa já está fixada, para dar para soltar com um clique. */
+.stage-tile[data-compact] .tile-tools > .stage-pin:not([data-pinned]) {
+  display: none;
+}
+
+/* Muita gente na coluna e palco baixo (notebook): a coluna fica mais larga, em duas colunas,
+   em vez de esconder gente numa rolagem. */
+@container (orientation: landscape) and (max-height: 760px) {
+  .stage-split[data-side-many] {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 30cqw, 420px);
+  }
+
+  .stage-split[data-side-many] > .stage-side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: safe center;
+  }
+}
+
+/* Na faixa do automático, com algum vídeo no palco, quem está só no áudio fica num quadro
+   quadrado (avatar e primeiro nome), menor que as câmeras. */
+@container (orientation: landscape) {
+  .stage-strip > .stage-thumb[data-audio-only] {
+    width: auto;
+    min-width: 0;
+    aspect-ratio: 1;
+  }
+}
+
+@container (orientation: portrait) {
+  .stage-split {
+    height: auto;
+    min-height: calc(100cqh - 4px);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-content: center;
+    gap: 10px;
+  }
+
+  .stage-split-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+  }
+
+  .stage-split-main > .stage-cell {
+    container-type: normal;
+  }
+
+  .stage-split-main > .stage-cell > .stage-tile {
+    width: min(100%, calc(56cqh * var(--ar, 1.7778)));
+    max-height: 56cqh;
+  }
+
+  .stage-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+    overflow: visible;
+  }
 }

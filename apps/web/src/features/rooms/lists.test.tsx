@@ -446,7 +446,7 @@ describe('Stage (layout dos vídeos)', () => {
     // Soltar todos: volta ao layout escolhido (mosaico).
     await userEvent.click(screen.getByRole('button', { name: 'Desafixar tela de Caio' }));
     await userEvent.click(screen.getByRole('button', { name: 'Desafixar Ana' }));
-    expect(document.querySelector('.stage-mosaic')).toBeInTheDocument();
+    expect(document.querySelector('[data-layout="mosaic"]')).toBeInTheDocument();
   });
 
   it('fixar tudo: sem faixa; quem saiu da sala deixa de contar', () => {
@@ -507,6 +507,46 @@ describe('Stage (layout dos vídeos)', () => {
       />,
     );
     expect(big()).toHaveTextContent('Tela de Ana');
+  });
+
+  it('mosaico com tela: a tela fica grande e quem está só no áudio vira quadro compacto ao lado', () => {
+    render(
+      <Stage
+        layout="mosaic"
+        tiles={[
+          tile({ identity: 'm', name: 'Mauro', screenPub: pub() }),
+          tile({ identity: 'a', name: 'Ana' }),
+          tile({ identity: 'b', name: 'Beto', isSpeaking: true }),
+          tile({ identity: 'c', name: 'Caio', cameraPub: pub() }),
+        ]}
+      />,
+    );
+    const root = document.querySelector('[data-layout="mosaic"]')!;
+    expect(root).toHaveAttribute('data-split');
+    expect(root.querySelector('.stage-split-main')).toHaveTextContent('Tela de Mauro');
+    const side = screen.getByRole('group', { name: 'Pessoas na chamada' });
+    // Câmera primeiro; quem está só no áudio, compacto (sem maximizar), com nome e microfone.
+    const people = within(side).getAllByTestId('tile');
+    expect(people.map((t) => t.getAttribute('data-voice-id'))).toEqual(['c', 'm', 'a', 'b']);
+    expect(people[0]).not.toHaveAttribute('data-compact');
+    expect(people[3]).toHaveAttribute('data-compact');
+    expect(people[3]).toHaveAttribute('data-speaking');
+    expect(within(side).queryByRole('button', { name: 'Maximizar Beto' })).not.toBeInTheDocument();
+    expect(within(side).getByRole('button', { name: 'Opções de Beto' })).toBeInTheDocument();
+  });
+
+  it('automático só com áudio: mosaico de avatares, sem destaque pulando', () => {
+    render(
+      <Stage
+        tiles={[
+          tile({ identity: 'a', name: 'Ana', isSpeaking: true }),
+          tile({ identity: 'b', name: 'Beto' }),
+          tile({ identity: 'c', name: 'Caio' }),
+        ]}
+      />,
+    );
+    expect(document.querySelector('.stage-focus')).not.toBeInTheDocument();
+    expect(document.querySelector('.stage-mosaic')).toBeInTheDocument();
   });
 
   it('zoom só na tela dos outros: quem compartilha não tem zoom na própria tela', () => {

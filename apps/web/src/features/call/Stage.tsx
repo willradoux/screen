@@ -12,6 +12,7 @@ import { usePersonTint } from '../../shared/lib/personColor';
 import { effectiveVolume, useAudioPrefs, type AudioSource } from './lib/audioPrefs';
 import { cameraQualityFor, screenQualityFor } from './lib/bigRoom';
 import { POSITION_CLASS, aspectRatioNumber, useVideoPrefs } from './lib/videoPrefs';
+import { hasVideo, planStage, type StageLayout } from './lib/stagePlan';
 import { ROLE_LABEL } from '../../shared/lib/moderation-rules';
 import { screenSharers, type Tile } from './useParticipants';
 import { ZoomPan } from './ZoomPan';
@@ -251,12 +252,13 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 export function PersonTile({
   tile,
   size = 'normal',
+  compact = false,
   pinned = false,
   onPin,
   quality,
   onMaximize,
   onFullscreen,
-}: { tile: Tile; size?: 'normal' | 'small' } & TileExtras) {
+}: { tile: Tile; size?: 'normal' | 'small'; compact?: boolean } & TileExtras) {
   const prefs = useVideoPrefs();
   const [natural, setNatural] = useState<number | null>(null);
   const ratio = aspectRatioNumber(prefs.shape, tile.cameraPub ? natural : null);
@@ -300,6 +302,7 @@ export function PersonTile({
       data-speaking={tile.isSpeaking || undefined}
       data-voice-id={tile.identity}
       data-size={size}
+      data-compact={compact || undefined}
       style={{ ...fitStyle(ratio), ...tint }}
       className={`stage-tile ${tile.cameraPub ? '' : 'stage-tile-empty'} ${
         tile.isSpeaking ? 'speaking-glow' : ''
@@ -479,17 +482,18 @@ function ScreenTile({
 }
 
 /**
- * Como organizar o palco:
+ * Como organizar o palco (as regras ficam em lib/stagePlan.ts):
  * - `auto`: um grande e o resto numa faixa. O grande é a tela compartilhada (prioridade) ou
- *   quem está falando (fica até outra pessoa falar).
- * - `mosaic`: tudo lado a lado, preenchendo a tela.
+ *   quem está falando (fica até outra pessoa falar). Sem nenhum vídeo, o mosaico de avatares.
+ * - `mosaic`: tudo lado a lado, preenchendo a tela. Com tela compartilhada, a tela fica com a
+ *   área grande e as pessoas numa coluna ao lado.
  *
  * Fixar (câmeras e telas, quantas quiser) vence os dois: os fixados ficam em destaque, todos do
  * mesmo tamanho, numa grade que se ajusta sozinha; o resto vai para a faixa.
  * Em todos, cada vídeo tem o quadro no formato real da transmissão (largo, quadrado ou em pé)
  * e cresce até onde couber, sem faixas pretas.
  */
-export type StageLayout = 'auto' | 'mosaic';
+export type { StageLayout };
 
 export const STAGE_LAYOUTS: { value: StageLayout; label: string }[] = [
   { value: 'auto', label: 'Automático' },
@@ -528,10 +532,13 @@ interface StageExtras {
 function PieceView({
   piece,
   small = false,
+  compact = false,
   extras,
 }: {
   piece: Piece;
   small?: boolean;
+  /** Quadro compacto (avatar e nome numa linha): quem está só no áudio ao lado de um vídeo. */
+  compact?: boolean;
   extras: StageExtras;
 }) {
   const pinned = extras.pinnedKeys.has(piece.key);
@@ -547,24 +554,16 @@ function PieceView({
   ) : (
     <PersonTile
       tile={piece.tile}
-      size={small ? 'small' : 'normal'}
+      size={small || compact ? 'small' : 'normal'}
+      compact={compact}
       pinned={pinned}
       onPin={extras.onPin}
       quality={extras.cameraQuality}
-      {...(extras.onMaximize && { onMaximize: () => extras.onMaximize!(piece.key) })}
-      {...(extras.onFullscreen && { onFullscreen: () => extras.onFullscreen!(piece.key) })}
+      // No quadro compacto (só áudio) maximizar não mostraria nada além do avatar.
+      {...(extras.onMaximize && !compact && { onMaximize: () => extras.onMaximize!(piece.key) })}
+      {...(extras.onFullscreen &&
+        !compact && { onFullscreen: () => extras.onFullscreen!(piece.key) })}
     />
-  );
-}
-
-/** O automático: a tela compartilhada; senão quem falou por último; senão outra pessoa. */
-function featuredPiece(all: Piece[], lastSpeaker: string | null): Piece | undefined {
-  return (
-    all.find((p) => p.kind === 'screen') ??
-    all.find((p) => p.kind === 'person' && p.tile.isSpeaking && !p.tile.isLocal) ??
-    all.find((p) => p.kind === 'person' && p.tile.identity === lastSpeaker) ??
-    all.find((p) => p.kind === 'person' && !p.tile.isLocal) ??
-    all[0]
   );
 }
 
@@ -794,17 +793,16 @@ export function Stage({
       </div>
     );
   }
-  // Automático com uma peça só (você sozinho) é o mosaico de um.
-  const mode =
-    pinned.length > 0 ? 'focus' : layout === 'auto' && all.length > 1 ? 'focus' : 'mosaic';
+  const plan = planStage(all, { layout, pinned, lastSpeaker: lastSpeaker.current });
+  // Com algum vídeo no palco, quem está só no áudio ganha um quadro compacto (não um 16:9
+  // enorme só com o avatar no meio).
+  const anyVideo = all.some(hasVideo);
+  const isVoice = (p: Piece) => anyVideo && !hasVideo(p);
 
-  if (mode === 'focus') {
+  if (plan.mode === 'focus') {
     // Em destaque: os fixados (todos do mesmo tamanho), ou a tela, ou quem está falando. Na
     // faixa, todo o resto (dá para fixar qualquer um dali, inclusive a tela).
-    const featured = featuredPiece(all, lastSpeaker.current);
-    const mains = pinned.length > 0 ? pinned : featured ? [featured] : [];
-    const shown = new Set(mains);
-    const rest = all.filter((p) => !shown.has(p));
+    const { mains, rest } = plan;
     const cells = mains.map((p) => (
       <div key={p.key} className="stage-cell" style={{ viewTransitionName: transitionName(p.key) }}>
         <PieceView piece={p} extras={extras} />
@@ -838,6 +836,7 @@ export function Stage({
               <div
                 key={p.key}
                 className="stage-cell stage-thumb"
+                data-audio-only={isVoice(p) || undefined}
                 style={{ viewTransitionName: transitionName(p.key) }}
               >
                 <PieceView piece={p} small extras={extras} />
@@ -849,6 +848,54 @@ export function Stage({
             )}
           </div>
         )}
+      </div>
+    );
+  }
+
+  if (plan.mode === 'split') {
+    // Mosaico com tela (ou câmeras e gente só no áudio): os vídeos com a área grande, as outras
+    // pessoas numa coluna ao lado (no celular em pé, embaixo).
+    const { mains, side } = plan;
+    return (
+      <div
+        className="stage-split"
+        data-layout="mosaic"
+        data-split=""
+        data-side-many={side.length > 5 || undefined}
+      >
+        <div
+          className="stage-split-main"
+          data-dense={mains.length >= 3 || undefined}
+          style={
+            {
+              '--cols': columnsFor(mains.length),
+              '--cols-sm': mains.length <= 2 ? 1 : 2,
+            } as React.CSSProperties
+          }
+        >
+          {mains.map((p) => (
+            <div
+              key={p.key}
+              className="stage-cell"
+              style={{ viewTransitionName: transitionName(p.key) }}
+            >
+              <PieceView piece={p} extras={extras} />
+            </div>
+          ))}
+        </div>
+        <div className="stage-side" role="group" aria-label="Pessoas na chamada">
+          {side.map((p) => (
+            <div
+              key={p.key}
+              className="stage-cell stage-side-item"
+              data-audio-only={isVoice(p) || undefined}
+              style={{ viewTransitionName: transitionName(p.key) }}
+            >
+              <PieceView piece={p} small compact={isVoice(p)} extras={extras} />
+            </div>
+          ))}
+          {audience && <div className="stage-side-item stage-audience-cell">{audience}</div>}
+        </div>
       </div>
     );
   }
