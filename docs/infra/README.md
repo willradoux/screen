@@ -122,6 +122,10 @@ O `web` e a `landing` recebem os endereços **no build** (`VITE_API_URL`, `VITE_
 `VITE_LANDING_URL`), a partir das Variables do GitHub. Mudou um domínio: altere no `infra/.env`
 **e** nas Variables, e rode o Deploy pelo botão "Run workflow".
 
+**No Coolify, `VITE_LANDING_URL` fica VAZIO**: a LP sai do próprio `web`, em `/sobre`. Apontar
+para o domínio do app fazia o `/` recarregar em loop (deslogado) ou nunca mostrar a LP (logado). O
+web agora ignora um valor da mesma origem do app, mas não configure assim.
+
 Gerar segredos:
 
 ```bash

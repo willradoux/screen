@@ -122,7 +122,8 @@ services:
       args:
         VITE_API_URL: https://${API_DOMAIN}/api/v1
         VITE_SOCKET_URL: https://${API_DOMAIN}
-        # A LP fica no "/" do mesmo domínio.
+        # A LP fica no "/" do mesmo domínio (o Caddy manda o "/" pro container landing). Mesma origem
+        # do app: o web trata como vazio e, se cair no "/" dele, mostra a LP de dentro, em /sobre.
         VITE_LANDING_URL: https://${APP_DOMAIN}/
     restart: unless-stopped
 

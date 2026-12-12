@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthProvider';
-import { LANDING_URL } from '../shared/lib/config';
+import { LANDING_URL, resolveLandingUrl } from '../shared/lib/config';
 import { messageFor } from '../shared/lib/errors';
 import { isAdmin, isStaff } from '../shared/lib/moderation-rules';
 import { Bare } from '../shared/ui/Bare';
@@ -23,11 +23,20 @@ export function FullPageSpinner({ label = 'Carregando' }: { label?: string }) {
  * Leva para a apresentação: a LP separada (outro subdomínio) quando configurada, senão a /sobre
  * de dentro do app (desenvolvimento).
  */
+/**
+ * Para onde vai a apresentação ('' = a /sobre de dentro do app). Confere de novo na hora: uma LP na
+ * mesma origem do app recarregaria o "/" em loop.
+ */
+export function landingTarget() {
+  return resolveLandingUrl(LANDING_URL, window.location.origin);
+}
+
 export function ToLanding() {
+  const target = landingTarget();
   useEffect(() => {
-    if (LANDING_URL) window.location.replace(LANDING_URL);
-  }, []);
-  if (!LANDING_URL) return <Navigate to="/sobre" replace />;
+    if (target) window.location.replace(target);
+  }, [target]);
+  if (!target) return <Navigate to="/sobre" replace />;
   return <FullPageSpinner />;
 }
 

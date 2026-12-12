@@ -109,6 +109,9 @@ services:
         # Embutidos no JavaScript no build; mudou a URL da API, faça Redeploy.
         VITE_API_URL: ${PUBLIC_API_URL}/api/v1
         VITE_SOCKET_URL: ${PUBLIC_API_URL}
+        # VAZIO de propósito: a LP sai do próprio web, em /sobre. Não crie VITE_LANDING_URL nas
+        # variáveis do Coolify apontando pro domínio do app (o "/" entrava em loop de reload).
+        VITE_LANDING_URL: ""
     restart: unless-stopped
 
   livekit:

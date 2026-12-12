@@ -136,6 +136,8 @@ Nos logs da `api` deve aparecer o bot conectado. No Discord, rode `/config` e co
 
 Já vem no mesmo compose (serviço `web`), então não há deploy separado. Ele usa `PUBLIC_API_URL` para saber onde está a API e embute isso no build. Se você mudar `PUBLIC_API_URL`, faça **Redeploy** para reconstruir o frontend.
 
+**`VITE_LANDING_URL` fica VAZIO** (o compose já passa `""`; não crie essa variável no Coolify). A LP sai do próprio `web`, em `/sobre`. Com ela apontando pro domínio do app, o `/` deslogado recarregava em loop e, logado, a LP nunca aparecia.
+
 ## 8. Atualizações e rotina
 
 - **Deploy automático**: em *Configuration → Webhooks* do recurso, ative o auto-deploy e (opcional) adicione o webhook no GitHub. Sem isso, clique em **Redeploy** a cada mudança.
@@ -161,6 +163,7 @@ Já vem no mesmo compose (serviço `web`), então não há deploy separado. Ele 
 | Funciona em casa, não no 4G / rede corporativa | Coturn: portas 3478 e 49152-49252 fechadas, ou `TURN_EXTERNAL_IP` errado |
 | Limite de requisições "para todo mundo junto" | `TRUST_PROXY` incorreto (`1` com só o Traefik, `2` com Cloudflare na frente) |
 | API reinicia sem parar logo no deploy | `COOKIE_SECRET`/`LIVEKIT_API_SECRET` de exemplo, `TOKEN_ENCRYPTION_KEY` fora de 32 bytes em base64 ou `DISCORD_*` inválidos (o log lista a variável) |
+| `/` recarrega sem parar (deslogado) ou "Conhecer o screen" cai no `/dashboard` | `VITE_LANDING_URL` apontando pro domínio do app: deixe vazio e faça Redeploy |
 | Bot offline | `DISCORD_BOT_TOKEN` errado; *Server Members Intent* desligado no Developer Portal |
 
 > Nada disto foi executado numa VPS real. O compose foi subido localmente (Docker Desktop, valores de teste) com `api`, `mongo` e `web` saudáveis e as rotas conferidas, mas Traefik, Let's Encrypt, Discord real, mídia do LiveKit e TURN só aparecem no primeiro deploy. Se algo falhar, mande o log do serviço.
