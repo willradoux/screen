@@ -45,8 +45,21 @@ export interface LoginMeta {
 const discordUnavailable = () =>
   new AppError('DISCORD_UNAVAILABLE', 502, 'O Discord está indisponível. Tente novamente.');
 
+type SessionTokens = Pick<
+  SessionRecord,
+  'discordAccessToken' | 'discordRefreshToken' | 'discordExpiresAt'
+>;
+
+const pickTokens = (s: SessionTokens): SessionTokens => ({
+  discordAccessToken: s.discordAccessToken,
+  discordRefreshToken: s.discordRefreshToken,
+  discordExpiresAt: s.discordExpiresAt,
+});
+
 export class AuthService {
   private readonly memberCache = new Map<string, { until: number; member: DiscordMember }>();
+  /** Renovações do token do Discord em andamento, por sessão (ver `accessToken`). */
+  private readonly refreshing = new Map<string, Promise<SessionTokens>>();
   private readonly now: () => Date;
 
   constructor(private readonly deps: AuthServiceDeps) {
@@ -297,18 +310,41 @@ export class AuthService {
   /** Access token válido, renovando com o refresh token se estiver perto de expirar. */
   private async accessToken(session: SessionRecord): Promise<string> {
     const key = this.deps.env.encryptionKey;
-    if (session.discordExpiresAt.getTime() - 60_000 > this.now().getTime()) {
-      return decrypt(session.discordAccessToken, key);
+    if (this.tokenFresh(session)) return decrypt(session.discordAccessToken, key);
+
+    // Uma renovação por sessão de cada vez: o Discord troca o refresh token a cada uso, então
+    // duas requisições em paralelo (o site faz Promise.all) renovando com o mesmo token davam
+    // 400 na segunda e derrubavam a sessão. Quem chega depois espera a renovação em andamento.
+    let pending = this.refreshing.get(session.id);
+    if (!pending) {
+      pending = this.refreshTokens(session).finally(() => this.refreshing.delete(session.id));
+      this.refreshing.set(session.id, pending);
     }
-    const tokens = await this.deps.discord.refresh(decrypt(session.discordRefreshToken, key));
-    const update = {
+    const tokens = await pending;
+    Object.assign(session, tokens);
+    return decrypt(tokens.discordAccessToken, key);
+  }
+
+  private tokenFresh(session: Pick<SessionRecord, 'discordExpiresAt'>): boolean {
+    return session.discordExpiresAt.getTime() - 60_000 > this.now().getTime();
+  }
+
+  private async refreshTokens(session: SessionRecord): Promise<SessionTokens> {
+    const key = this.deps.env.encryptionKey;
+    // Esta cópia da sessão pode ter sido lida antes de outra requisição renovar: confere o banco
+    // para não gastar de novo um refresh token que o Discord já trocou.
+    const stored = await this.deps.sessions.findById(session.id);
+    if (stored && this.tokenFresh(stored)) return pickTokens(stored);
+
+    const current = stored ?? session;
+    const tokens = await this.deps.discord.refresh(decrypt(current.discordRefreshToken, key));
+    const update: SessionTokens = {
       discordAccessToken: encrypt(tokens.accessToken, key),
       discordRefreshToken: encrypt(tokens.refreshToken, key),
       discordExpiresAt: new Date(this.now().getTime() + tokens.expiresIn * 1000),
     };
     await this.deps.sessions.updateTokens(session.id, update);
-    Object.assign(session, update);
-    return tokens.accessToken;
+    return update;
   }
 
   private mapDiscordError(err: unknown, authFailedCode: string): AppError {

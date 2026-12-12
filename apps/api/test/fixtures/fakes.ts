@@ -86,6 +86,8 @@ export class FakeDiscord implements DiscordApi {
     this.refreshCalls++;
     const owner = this.refreshOwner.get(refreshToken);
     if (!owner || this.revoked.has(refreshToken)) throw new DiscordAuthError('refresh inválido');
+    // Como o Discord: cada refresh token só vale uma vez (é trocado por um novo).
+    this.refreshOwner.delete(refreshToken);
     return this.issue(owner);
   }
 

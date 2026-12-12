@@ -336,6 +336,31 @@ describe('sessão', () => {
     expect(ctx.discord.refreshCalls).toBe(1);
   });
 
+  it('requisições em paralelo com o token vencido renovam uma vez só (sem derrubar a sessão)', async () => {
+    const ctx = buildTestApp();
+    ctx.discord.addMember(USER);
+    const { agent } = await login(ctx);
+    const id = [...ctx.sessions.sessions.keys()][0]!;
+
+    ctx.clock.advance(2 * 3600_000); // token vencido e cache de membro vencido
+    // O site carrega várias coisas ao mesmo tempo (Promise.all): cada requisição lê a sua cópia
+    // da sessão do banco e pede a identidade.
+    const copies = await Promise.all([1, 2, 3].map(() => ctx.sessions.findById(id)));
+    const identities = await Promise.all(copies.map((s) => ctx.auth.getIdentity(s!)));
+    expect(identities.map((i) => i.user.id)).toEqual([USER, USER, USER]);
+    expect(ctx.discord.refreshCalls).toBe(1);
+    expect(ctx.sessions.sessions.size).toBe(1);
+
+    // Uma cópia lida antes da renovação, usada depois dela, não gasta o refresh token de novo.
+    ctx.clock.advance(2 * 3600_000);
+    const stale = (await ctx.sessions.findById(id))!;
+    await ctx.auth.getIdentity((await ctx.sessions.findById(id))!);
+    ctx.clock.advance(61_000); // vence o cache do membro
+    await expect(ctx.auth.getIdentity(stale)).resolves.toMatchObject({ user: { id: USER } });
+    expect(ctx.discord.refreshCalls).toBe(2);
+    expect((await agent.get('/api/v1/auth/me')).status).toBe(200);
+  });
+
   it('refresh recusado -> 401 e sessão encerrada', async () => {
     const ctx = buildTestApp();
     ctx.discord.addMember(USER);
