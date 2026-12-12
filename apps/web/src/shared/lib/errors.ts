@@ -12,6 +12,8 @@ const MESSAGES: Record<string, string> = {
   INVALID_STATE: 'A sessão de login expirou. Tente entrar de novo.',
   DISCORD_OAUTH_FAILED: 'O Discord recusou o login. Tente novamente.',
   DISCORD_UNAVAILABLE: 'O Discord está indisponível no momento. Tente novamente em instantes.',
+  DISCORD_STARTING:
+    'O Screen ainda está se conectando ao Discord. Tente de novo em alguns segundos.',
   // sessão e permissões
   UNAUTHENTICATED: 'Faça login para continuar.',
   FORBIDDEN: 'Você não tem permissão para isso.',
