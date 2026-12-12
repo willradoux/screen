@@ -18,11 +18,6 @@ export function FullPageSpinner({ label = 'Carregando' }: { label?: string }) {
   );
 }
 
-/** Só passa quem está logado. Anônimos vão para o login e voltam para onde estavam. */
-/**
- * Leva para a apresentação: a LP separada (outro subdomínio) quando configurada, senão a /sobre
- * de dentro do app (desenvolvimento).
- */
 /**
  * Para onde vai a apresentação ('' = a /sobre de dentro do app). Confere de novo na hora: uma LP na
  * mesma origem do app recarregaria o "/" em loop.
@@ -31,6 +26,10 @@ export function landingTarget() {
   return resolveLandingUrl(LANDING_URL, window.location.origin);
 }
 
+/**
+ * Leva para a apresentação: a LP separada (outro subdomínio) quando configurada, senão a /sobre
+ * de dentro do app (desenvolvimento).
+ */
 export function ToLanding() {
   const target = landingTarget();
   useEffect(() => {
@@ -40,6 +39,7 @@ export function ToLanding() {
   return <FullPageSpinner />;
 }
 
+/** Só passa quem está logado. Anônimos vão para o login e voltam para onde estavam. */
 export function RequireAuth() {
   const { state, refresh } = useAuth();
   const location = useLocation();
