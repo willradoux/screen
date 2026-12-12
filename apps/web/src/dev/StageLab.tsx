@@ -1,5 +1,5 @@
 import type { TrackPublication } from 'livekit-client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Creature } from '../shared/ui/Creature';
 import { Stage, STAGE_LAYOUTS, type StageLayout } from '../features/call/Stage';
 import type { Tile } from '../features/call/useParticipants';
@@ -69,7 +69,47 @@ function person(identity: string, name: string, extra: Partial<Tile> = {}): Tile
   } as Tile;
 }
 
+const NAMES = [
+  'Ana',
+  'Beto',
+  'Caio',
+  'Duda',
+  'Edu',
+  'Fabi',
+  'Gui',
+  'Hana',
+  'Ivo',
+  'Juca',
+  'Kika',
+  'Lia',
+];
+
+/** N câmeras deitadas (webcam comum), para ver o mosaico crescer. */
+const cameras = (n: number): Tile[] =>
+  Array.from({ length: n }, (_, i) =>
+    person(`c${i}`, NAMES[i % NAMES.length]!, {
+      cameraPub: fakePub(1280, 720, (i * 47) % 360, 'Cam'),
+    }),
+  );
+
+/** Live com a tela de alguém (que não liga a câmera) e mais `voices` pessoas só no áudio. */
+const screenAndVoices = (voices: number, cams = 0): Tile[] => [
+  person('s', 'Mauro', { screenPub: fakePub(1920, 1080, 330, 'Tela') }),
+  ...cameras(cams),
+  ...Array.from({ length: voices - 1 }, (_, i) =>
+    person(`v${i}`, NAMES[(i + cams) % NAMES.length]!, {
+      isSpeaking: i === 1,
+      micOn: i % 3 !== 2,
+    }),
+  ),
+];
+
 const SCENES: { id: string; label: string; make: () => Tile[] }[] = [
+  ...[1, 2, 3, 4, 6, 9, 12].map((n) => ({
+    id: `cams${n}`,
+    label: `${n} ${n === 1 ? 'câmera' : 'câmeras'}`,
+    make: () => cameras(n),
+  })),
   {
     id: 'screen',
     label: 'Tela + câmera em pé + sem câmera',
@@ -100,6 +140,36 @@ const SCENES: { id: string; label: string; make: () => Tile[] }[] = [
     ],
   },
   {
+    id: 'screen5',
+    label: 'Tela + 5 sem câmera (live)',
+    make: () => screenAndVoices(5),
+  },
+  {
+    id: 'screen8',
+    label: 'Tela + 8 sem câmera',
+    make: () => screenAndVoices(8),
+  },
+  {
+    id: 'screen-mixed',
+    label: '2 câmeras + tela + 4 sem câmera',
+    make: () => screenAndVoices(5, 2),
+  },
+  {
+    id: 'voices6',
+    label: '6 sem câmera (só áudio)',
+    make: () => screenAndVoices(7).slice(1),
+  },
+  {
+    id: 'churn',
+    label: 'Tela + gente entrando e saindo (a cada 2 s)',
+    make: () => screenAndVoices(9),
+  },
+  {
+    id: 'churn-cams',
+    label: 'Câmeras entrando e saindo (a cada 2 s)',
+    make: () => cameras(9),
+  },
+  {
     id: 'crowd',
     label: 'Sala grande (40 ouvindo)',
     make: () => [
@@ -107,6 +177,16 @@ const SCENES: { id: string; label: string; make: () => Tile[] }[] = [
       person('me', 'Você', { isLocal: true }),
       ...Array.from({ length: 40 }, (_, i) =>
         person(`q${i}`, `P${i}`, { micOn: false, canPublish: false }),
+      ),
+    ],
+  },
+  {
+    id: 'crowd-cams',
+    label: 'Sala grande com 3 câmeras (25 ouvindo)',
+    make: () => [
+      ...cameras(3),
+      ...Array.from({ length: 25 }, (_, i) =>
+        person(`q${i}`, NAMES[i % NAMES.length]!, { micOn: false, canPublish: false }),
       ),
     ],
   },
@@ -131,12 +211,38 @@ export default function Lab() {
 }
 
 function StageLab() {
-  const [scene, setScene] = useState(SCENES[0]!.id);
-  const [layout, setLayout] = useState<StageLayout>('auto');
-  const [lecture, setLecture] = useState(false);
-  const [size, setSize] = useState(SIZES[0]!.id);
+  // ?scene=cams4&layout=mosaic&size=phone abre direto numa combinação (bom para prints).
+  const query = new URLSearchParams(window.location.search);
+  const [scene, setScene] = useState(query.get('scene') ?? 'screen');
+  const [layout, setLayout] = useState<StageLayout>(
+    (query.get('layout') as StageLayout | null) ?? 'auto',
+  );
+  const [lecture, setLecture] = useState(query.has('lecture'));
+  const [size, setSize] = useState(query.get('size') ?? SIZES[0]!.id);
   const frame = SIZES.find((x) => x.id === size)!;
-  const tiles = useMemo(() => SCENES.find((s) => s.id === scene)!.make(), [scene]);
+  const all = useMemo(() => SCENES.find((s) => s.id === scene)!.make(), [scene]);
+  // Cenas "churn": entra e sai gente a cada 2 s (de 5 a 9 pessoas), para ver se a grade pula.
+  const [count, setCount] = useState(5);
+  useEffect(() => {
+    if (!scene.startsWith('churn')) return;
+    let up = true;
+    const id = window.setInterval(() => {
+      setCount((n) => {
+        if (n >= 9) up = false;
+        if (n <= 5) up = true;
+        return up ? n + 1 : n - 1;
+      });
+    }, 2000);
+    return () => window.clearInterval(id);
+  }, [scene]);
+  const tiles = scene.startsWith('churn') ? all.slice(0, count) : all;
+  const room = query.has('room');
+  const [idle, setIdle] = useState(false);
+  useEffect(() => {
+    if (!room) return;
+    const id = window.setInterval(() => setIdle((v) => !v), 2500);
+    return () => window.clearInterval(id);
+  }, [room]);
 
   return (
     <div className="flex h-dvh flex-col gap-2 bg-zinc-950 p-2 text-sm text-zinc-200">
@@ -182,13 +288,27 @@ function StageLab() {
           Palco ligado
         </label>
       </div>
-      <div
-        className="call-screen mx-auto min-h-0 flex-1"
-        data-testid="lab-screen"
-        style={frame.w ? { width: frame.w, height: frame.h, flex: 'none' } : { width: '100%' }}
-      >
-        <Stage tiles={tiles} layout={layout} lectureMode={lecture} />
-      </div>
+      {room ? (
+        // ?room: o palco dentro da mesma moldura da chamada (.call-frame), com a barra de
+        // controles sumindo e voltando a cada 2,5 s (o palco cresce e encolhe, como na call).
+        <div className="call-frame min-h-0 flex-1" data-idle={idle || undefined}>
+          <div className="call-main h-full">
+            <section aria-label="Chamada" className="call-screen" data-testid="lab-screen">
+              <div className="min-w-0 space-y-3 pt-1">
+                <Stage tiles={tiles} layout={layout} lectureMode={lecture} />
+              </div>
+            </section>
+          </div>
+        </div>
+      ) : (
+        <div
+          className="call-screen mx-auto min-h-0 flex-1"
+          data-testid="lab-screen"
+          style={frame.w ? { width: frame.w, height: frame.h, flex: 'none' } : { width: '100%' }}
+        >
+          <Stage tiles={tiles} layout={layout} lectureMode={lecture} />
+        </div>
+      )}
     </div>
   );
 }
