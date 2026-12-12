@@ -304,9 +304,12 @@ describe('POST /rooms/:id/join (lives)', () => {
     const ctx = buildRoomsApp();
     const room = await openLive(ctx);
     const agent = await loginAs(ctx, MEMBER_ID);
-    let last = 0;
-    for (let i = 0; i < 21; i++) last = (await post(agent, ctx, `/rooms/${room.id}/join`)).status;
-    expect(last).toBe(429);
+    for (let i = 0; i < 20; i++) await post(agent, ctx, `/rooms/${room.id}/join`);
+    const limited = await post(agent, ctx, `/rooms/${room.id}/join`);
+    expect(limited.status).toBe(429);
+    // No formato de erro padrão: o site mostra "Muitas tentativas", não "Algo deu errado".
+    expect(limited.body.error).toMatchObject({ code: 'RATE_LIMITED' });
+    expect(limited.body.error.requestId).toBeTruthy();
 
     // Outro usuário não é afetado.
     const other = await loginAs(ctx, OTHER_ID);

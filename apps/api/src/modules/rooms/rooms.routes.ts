@@ -3,6 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { roomStatusSchema, roomTypeSchema } from '@screem/shared';
 import { AppError } from '../../shared/errors.js';
+import { rateLimitHandler } from '../../shared/rate-limit.js';
 import { getValidated, validate } from '../../shared/validate.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import type { AuthService } from '../auth/auth.service.js';
@@ -70,6 +71,7 @@ export function roomsRoutes(api: RoomsApi, auth: AuthService): Router {
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator: (req) => req.auth?.session.userId ?? 'anon',
+    handler: rateLimitHandler,
     validate: false,
   });
 

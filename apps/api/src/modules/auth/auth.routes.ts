@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Env } from '../../config/env.js';
 import { metrics } from '../../observability/metrics.js';
 import { AppError } from '../../shared/errors.js';
+import { rateLimitHandler } from '../../shared/rate-limit.js';
 import { getValidated, validate } from '../../shared/validate.js';
 import {
   readCookie,
@@ -42,6 +43,7 @@ export function authRoutes(service: AuthService, env: Env): Router {
       limit: env.devFakeDiscord ? 1000 : 20,
       standardHeaders: 'draft-7',
       legacyHeaders: false,
+      handler: rateLimitHandler,
     }),
   );
 

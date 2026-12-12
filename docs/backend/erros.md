@@ -50,7 +50,7 @@ Nos acks do Socket.IO: `{ ok: false, error: { code, message } }`.
 | `FORBIDDEN` | 403 | Sem capacidade para a ação |
 | `NOT_FOUND` | 404 | Recurso inexistente |
 | `ROUTE_NOT_FOUND` | 404 | A rota não existe na API |
-| `RATE_LIMITED` | 429 | Muitas requisições |
+| `RATE_LIMITED` | 429 | Muitas requisições; o cabeçalho `Retry-After` diz em quantos segundos tentar de novo. Vale para todos os limites da REST (geral, `/auth/*`, entrar na sala, moderação) |
 | `INTERNAL_ERROR` | 500 | Erro inesperado |
 | `SERVICE_UNAVAILABLE` | 503 | Dependência fora do ar |
 

@@ -3,13 +3,13 @@ import type { RecordingService } from './modules/recordings/recordings.js';
 import { randomUUID } from 'node:crypto';
 import cors from 'cors';
 import express from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { stdSerializers } from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { Env } from './config/env.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
-import { sessionLoader } from './modules/auth/auth.middleware.js';
+import { readCookie, SESSION_COOKIE, sessionLoader } from './modules/auth/auth.middleware.js';
 import type { AuthService } from './modules/auth/auth.service.js';
 import { docsRoutes } from './modules/docs/docs.routes.js';
 import { meetingsRoutes, type MeetingsApi } from './modules/meetings/meetings.routes.js';
@@ -19,8 +19,10 @@ import { adminRoutes, type AdminApi } from './modules/settings/settings.routes.j
 import { httpMetrics, mountPoint } from './observability/metrics.js';
 import { healthRoutes, type ReadinessChecks } from './modules/health/health.routes.js';
 import { errorHandler } from './shared/error-handler.js';
+import { sha256 } from './shared/crypto.js';
 import { AppError } from './shared/errors.js';
 import { originCheck } from './shared/origin-check.js';
+import { rateLimitHandler } from './shared/rate-limit.js';
 import type { Logger } from './shared/logger.js';
 
 const REQUEST_ID = /^[\w.-]{1,64}$/;
@@ -98,6 +100,14 @@ export function createApp(env: Env, logger: Logger, deps: AppDeps = {}) {
       legacyHeaders: false,
       // O LiveKit chama o webhook com frequência (todo evento de sala); ele se autentica por assinatura.
       skip: (req) => req.path === `/api/v1${WEBHOOK_PATH}`,
+      // Conta por sessão quando há cookie de sessão: várias pessoas atrás do mesmo IP (CGNAT,
+      // rede de empresa/escola) não dividem o limite. A sessão só é carregada mais adiante, então
+      // a chave é o cookie bruto (com hash, para não guardar o valor). Sem cookie, vale o IP.
+      keyGenerator: (req) => {
+        const sid = readCookie(req.headers.cookie, SESSION_COOKIE);
+        return sid ? `sid:${sha256(sid)}` : `ip:${ipKeyGenerator(req.ip ?? '')}`;
+      },
+      handler: rateLimitHandler,
     }),
   );
 

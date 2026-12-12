@@ -168,6 +168,37 @@ describe('limite de requisições atrás do proxy (TRUST_PROXY)', () => {
     await hammer(app, '203.0.113.1', 20);
     expect(await hammer(app, '203.0.113.99', 1)).toBe(429);
   });
+
+  it('o 429 sai no formato de erro padrão (o site mostra a mensagem certa, não "Algo deu errado")', async () => {
+    const { app } = buildTestApp();
+    let res = await request(app).get('/api/v1/auth/discord');
+    for (let i = 0; i < 20; i++) res = await request(app).get('/api/v1/auth/discord');
+    expect(res.status).toBe(429);
+    expect(res.headers['content-type']).toMatch(/application\/json/);
+    expect(res.headers['retry-after']).toBeDefined();
+    expect(res.body.error).toMatchObject({
+      code: 'RATE_LIMITED',
+      message: 'Muitas tentativas. Espere alguns segundos e tente de novo.',
+      requestId: res.headers['x-request-id'],
+    });
+  });
+
+  it('o limite geral conta por sessão: várias pessoas atrás do mesmo IP (CGNAT) não dividem a cota', async () => {
+    const { app } = buildTestApp();
+    const health = (cookie?: string) => {
+      const req = request(app).get('/api/v1/health');
+      return cookie ? req.set('Cookie', cookie) : req;
+    };
+    let last = 0;
+    for (let i = 0; i < 121; i++) last = (await health('screem_sid=pessoa-a')).status;
+    expect(last).toBe(429);
+    // Mesma máquina/IP, outra sessão: segue liberada. Sem cookie, a chave é o IP.
+    expect((await health('screem_sid=pessoa-b')).status).toBe(200);
+    expect((await health()).status).toBe(200);
+
+    const limited = await health('screem_sid=pessoa-a');
+    expect(limited.body.error.code).toBe('RATE_LIMITED');
+  });
 });
 
 describe('entradas maliciosas', () => {

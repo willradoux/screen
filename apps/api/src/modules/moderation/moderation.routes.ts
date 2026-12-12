@@ -10,6 +10,7 @@ import type { RoomAccess } from '../rooms/access.js';
 import { toParticipantDto, toRoomDto } from '../rooms/dto.js';
 import type { ParticipationRepo } from '../rooms/participations.js';
 import { AppError, forbidden } from '../../shared/errors.js';
+import { rateLimitHandler } from '../../shared/rate-limit.js';
 import { ROLE_RANK } from '@screem/shared';
 import type { HandQueue } from './hand-queue.js';
 import { MAX_BAN_MINUTES, type Actor, type ModerationService } from './moderation.service.js';
@@ -79,6 +80,7 @@ export function moderationRoutes(api: ModerationApi, auth: AuthService): Router 
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator: (req) => req.auth?.session.userId ?? 'anon',
+    handler: rateLimitHandler,
     validate: false,
   });
 

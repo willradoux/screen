@@ -43,13 +43,15 @@ CSP do **frontend** (configurada no `apps/web/nginx.conf`) deve permitir `connec
 
 | Escopo | Limite |
 |---|---|
-| Geral (por usuário ou IP) | 120 / min |
+| Geral (por sessão ou, sem cookie de sessão, por IP) | 120 / min |
 | `/auth/*` | 20 / min por IP |
 | `POST /rooms/:id/join` | 20 / min por usuário |
 | Moderação | 60 / min por usuário |
 | `chat:send` | 5 / 5 s |
 
-Respostas `429 RATE_LIMITED` com `Retry-After`.
+Respostas `429 RATE_LIMITED` com `Retry-After`, no formato de erro padrão (`{ error: { code, message, hint, requestId } }`), para o site mostrar a mensagem certa.
+
+O limite geral roda antes de a sessão ser carregada, então a chave é o cookie de sessão (com hash): várias pessoas atrás do mesmo IP (CGNAT, rede de empresa ou escola) não dividem a cota. Sem cookie, a chave é o IP.
 
 ## Validação de entrada
 
