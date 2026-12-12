@@ -142,17 +142,33 @@ export function createSocketServer(deps: SocketDeps): SocketServer {
         const room = await deps.rooms.findById(parsed.data.roomId);
         if (!room) return reply(fail('ROOM_NOT_FOUND', 'Sala não encontrada.'));
 
-        // Papel e acesso são recalculados agora (o papel pode ter mudado desde a conexão).
-        const identity = await auth.getIdentity(data(socket).session);
-        const staff = ROLE_RANK[identity.role] >= ROLE_RANK.MOD;
-        const open = await deps.participations.findOpen(room.id, identity.user.id);
-        if (!staff && !open && !(await deps.access.evaluate(room, identity)).canJoin) {
-          return reply(fail('FORBIDDEN', 'Você não tem acesso a esta sala.'));
+        // Quem já está na sala (participação aberta) só está reassinando, por exemplo ao
+        // reconectar depois de a API reiniciar: passa sem reavaliar o acesso. Reavaliar ali
+        // derrubava gente que já estava na call (Discord instável, cache de voz ainda vazio, sala
+        // cheia contando a própria pessoa).
+        const open = await deps.participations.findOpen(room.id, data(socket).userId);
+        let role = data(socket).role;
+        if (open) {
+          // O papel pode ter mudado desde a conexão; se o Discord falhar, fica o da conexão.
+          const identity = await auth.getIdentity(data(socket).session).catch((err: unknown) => {
+            if (err instanceof AppError && err.code === 'DISCORD_UNAVAILABLE') return null;
+            throw err;
+          });
+          if (identity) role = identity.role;
+        } else {
+          // Papel e acesso são recalculados agora (o papel pode ter mudado desde a conexão).
+          const identity = await auth.getIdentity(data(socket).session);
+          role = identity.role;
+          const isStaff = ROLE_RANK[role] >= ROLE_RANK.MOD;
+          if (!isStaff && !(await deps.access.evaluate(room, identity)).canJoin) {
+            return reply(fail('FORBIDDEN', 'Você não tem acesso a esta sala.'));
+          }
         }
+        const staff = ROLE_RANK[role] >= ROLE_RANK.MOD;
 
         await socket.join(`room:${room.id}`);
         // O papel pode ter mudado desde a conexão: o chat usa o mais novo.
-        data(socket).role = identity.role;
+        data(socket).role = role;
         const participants = await deps.participations.listOpen(room.id);
         reply({
           ok: true,

@@ -141,6 +141,32 @@ describe('room:subscribe', () => {
     expect((await emitAck(s2, 'room:subscribe', { roomId: room.id })).ok).toBe(true);
   });
 
+  it('quem já tem participação aberta reassina sem reavaliar o acesso (reconexão após reiniciar a API)', async () => {
+    const { ctx, server, room } = await start();
+    // OTHER está na sala, mas o cache de voz não o conhece (bot recém-iniciado) e o Discord caiu.
+    await ctx.participations.open({
+      roomId: room.id,
+      userId: OTHER,
+      displayName: 'Ciclano',
+      avatarUrl: null,
+      role: 'MEMBER',
+      at: ctx.clock.now(),
+    });
+    const { cookie } = await sessionCookie(ctx, OTHER);
+    const socket = connect(server.url, cookie);
+    await connected(socket);
+    ctx.clock.advance(5 * 60_000); // vence o cache do membro: o próximo getIdentity vai ao Discord
+    ctx.discord.unavailable = true;
+
+    const res = await emitAck(socket, 'room:subscribe', { roomId: room.id });
+    expect(res).toMatchObject({ ok: true });
+
+    // Sem participação aberta, o acesso continua sendo avaliado (e o erro do Discord aparece).
+    await ctx.participations.close(room.id, OTHER, 'LEFT', ctx.clock.now());
+    const again = await emitAck(socket, 'room:subscribe', { roomId: room.id });
+    expect(again).toMatchObject({ ok: false, error: { code: 'DISCORD_UNAVAILABLE' } });
+  });
+
   it('valida a entrada e a existência da sala', async () => {
     const { ctx, server } = await start();
     const { cookie } = await sessionCookie(ctx, USER);
