@@ -43,6 +43,7 @@ CSP do **frontend** (configurada no `apps/web/nginx.conf`) deve permitir `connec
 
 | Escopo | Limite |
 |---|---|
+| Geral por IP (teto) | 600 / min |
 | Geral (por sessão ou, sem cookie de sessão, por IP) | 120 / min |
 | `/auth/*` | 20 / min por IP |
 | `POST /rooms/:id/join` | 20 / min por usuário |
@@ -52,6 +53,8 @@ CSP do **frontend** (configurada no `apps/web/nginx.conf`) deve permitir `connec
 Respostas `429 RATE_LIMITED` com `Retry-After`, no formato de erro padrão (`{ error: { code, message, hint, requestId } }`), para o site mostrar a mensagem certa.
 
 O limite geral roda antes de a sessão ser carregada, então a chave é o cookie de sessão (com hash): várias pessoas atrás do mesmo IP (CGNAT, rede de empresa ou escola) não dividem a cota. Sem cookie, a chave é o IP.
+
+Como o cookie é lido bruto (ainda não validado), trocar o cookie a cada requisição fugiria do limite por sessão. Por isso, antes dele, há um teto geral por IP mais folgado (600 / min): segura esse truque sem apertar quem divide o IP. O webhook do LiveKit fica fora dos dois (autentica por assinatura).
 
 ## Validação de entrada
 

@@ -199,6 +199,18 @@ describe('limite de requisições atrás do proxy (TRUST_PROXY)', () => {
     const limited = await health('screem_sid=pessoa-a');
     expect(limited.body.error.code).toBe('RATE_LIMITED');
   });
+
+  it('trocar o cookie a cada requisição não fura o limite: o mesmo IP tem um teto geral', async () => {
+    const { app } = buildTestApp();
+    let last = 0;
+    for (let i = 0; i < 601; i++) {
+      last = (await request(app).get('/api/v1/health').set('Cookie', `screem_sid=falso-${i}`))
+        .status;
+    }
+    expect(last).toBe(429);
+    const res = await request(app).get('/api/v1/health').set('Cookie', 'screem_sid=mais-um');
+    expect(res.body.error.code).toBe('RATE_LIMITED');
+  });
 });
 
 describe('entradas maliciosas', () => {

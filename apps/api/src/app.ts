@@ -91,15 +91,30 @@ export function createApp(env: Env, logger: Logger, deps: AppDeps = {}) {
   // inflate:false recusa corpos comprimidos (gzip, br...): ninguém precisa enviar assim e o decodificador
   // Brotli do Node teve RCE (CVE-2026-111497, Node2Shell). Defesa extra além de usar Node corrigido.
   app.use(express.json({ limit: '100kb', inflate: false }));
+  // O webhook do LiveKit fica de fora: ele chama a cada evento de sala e se autentica por assinatura.
+  const isWebhook = (req: express.Request) => req.path === `/api/v1${WEBHOOK_PATH}`;
+  // Teto por IP, mais folgado que o por sessão abaixo: o limite por sessão usa o cookie bruto como
+  // chave e daria para fugir dele trocando o cookie a cada requisição. Este segura isso sem apertar
+  // quem divide o IP (CGNAT, rede de empresa/escola).
   app.use(
     rateLimit({
       windowMs: 60_000,
       // Modo dev (nunca em produção): os testes de ponta a ponta fazem várias pessoas e salas por minuto.
+      limit: env.devFakeDiscord ? 5000 : 600,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      skip: isWebhook,
+      keyGenerator: (req) => ipKeyGenerator(req.ip ?? ''),
+      handler: rateLimitHandler,
+    }),
+  );
+  app.use(
+    rateLimit({
+      windowMs: 60_000,
       limit: env.devFakeDiscord ? 5000 : 120,
       standardHeaders: 'draft-7',
       legacyHeaders: false,
-      // O LiveKit chama o webhook com frequência (todo evento de sala); ele se autentica por assinatura.
-      skip: (req) => req.path === `/api/v1${WEBHOOK_PATH}`,
+      skip: isWebhook,
       // Conta por sessão quando há cookie de sessão: várias pessoas atrás do mesmo IP (CGNAT,
       // rede de empresa/escola) não dividem o limite. A sessão só é carregada mais adiante, então
       // a chave é o cookie bruto (com hash, para não guardar o valor). Sem cookie, vale o IP.
