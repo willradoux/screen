@@ -475,6 +475,89 @@ describe('RoomPage: falhas ao entrar', () => {
     socket.subscribeAck = { ok: false, error: { code: 'FORBIDDEN', message: 'Sem acesso' } };
     await userEvent.click(await screen.findByRole('button', { name: /entrar na sala/i }));
     expect(await screen.findByText('Sem acesso')).toBeInTheDocument();
+    // Sem acompanhar a sala, a mídia não pode ficar conectada (participante fantasma).
+    expect(lk.disconnect).toHaveBeenCalled();
+    expect(socket.disconnect).toHaveBeenCalled();
+  });
+});
+
+describe('RoomPage: socket reconecta já dentro da call', () => {
+  const subscribes = () => socket.emitted.filter((e) => e.event === 'room:subscribe').length;
+
+  it('recusa passageira ao assinar de novo: tenta outra vez com espera e continua na call', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setup();
+    vi.spyOn(api.rooms, 'join').mockResolvedValue(joinResult());
+    await enter();
+    const before = subscribes();
+
+    // Deploy da API: o socket volta e a primeira assinatura bate no limite.
+    socket.subscribeAck = { ok: false, error: { code: 'RATE_LIMITED', message: 'Calma' } };
+    socket.fire('connect');
+    expect(subscribes()).toBe(before + 1);
+    expect(screen.getByRole('toolbar', { name: /controles da sala/i })).toBeInTheDocument();
+
+    // 1 s depois tenta de novo (falha), 2 s depois de novo (agora dá certo).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(subscribes()).toBe(before + 2);
+    socket.subscribeAck = { ok: true };
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(subscribes()).toBe(before + 3);
+
+    // Nada mais é tentado e a call segue de pé.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(subscribes()).toBe(before + 3);
+    expect(lk.disconnect).not.toHaveBeenCalled();
+    expect(screen.queryByText(/não foi possível entrar na sala/i)).not.toBeInTheDocument();
+  });
+
+  it('esgotadas as tentativas: derruba a mídia e mostra o erro', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setup();
+    vi.spyOn(api.rooms, 'join').mockResolvedValue(joinResult());
+    await enter();
+    const before = subscribes();
+
+    socket.subscribeAck = { ok: false, error: { code: 'INTERNAL_ERROR', message: 'Deu ruim' } };
+    socket.fire('connect');
+    // 1 s + 2 s + 4 s + 8 s + 16 s: ainda tentando, ainda na call.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(31_000);
+    });
+    expect(lk.disconnect).not.toHaveBeenCalled();
+    // A sexta espera é limitada a 30 s; a falha dela encerra.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(subscribes()).toBe(before + 7);
+    expect(await screen.findByText('Deu ruim')).toBeInTheDocument();
+    expect(lk.disconnect).toHaveBeenCalled();
+  });
+
+  it('recusa que não passa (banido): derruba na hora, sem tentar de novo', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setup();
+    vi.spyOn(api.rooms, 'join').mockResolvedValue(joinResult());
+    await enter();
+    const before = subscribes();
+
+    socket.subscribeAck = {
+      ok: false,
+      error: { code: 'BANNED_FROM_ROOM', message: 'Você foi removido desta sala.' },
+    };
+    socket.fire('connect');
+    expect(await screen.findByText('Você foi removido desta sala.')).toBeInTheDocument();
+    expect(lk.disconnect).toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(subscribes()).toBe(before + 1);
   });
 });
 

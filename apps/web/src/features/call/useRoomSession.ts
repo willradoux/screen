@@ -148,10 +148,17 @@ export function useRoomSession(
   const joinedRef = useRef(false);
   const depsRef = useRef(deps);
   depsRef.current = deps;
+  // Fase atual, para os callbacks do socket (que vivem mais que um render) saberem onde estamos.
+  const phaseRef = useRef(state.phase.kind);
+  phaseRef.current = state.phase.kind;
+  // Nova tentativa de assinar a sala depois de uma recusa passageira (ver wireSocket).
+  const subscribeRetryRef = useRef(0);
 
   const bump = useCallback(() => setParticipantsVersion((v) => v + 1), []);
 
   const teardown = useCallback(() => {
+    window.clearTimeout(subscribeRetryRef.current);
+    subscribeRetryRef.current = 0;
     socketRef.current?.removeAllListeners();
     socketRef.current?.disconnect();
     socketRef.current = null;
@@ -196,7 +203,11 @@ export function useRoomSession(
   // ---- 3. Eventos do servidor ----
   const wireSocket = useCallback(
     (socket: Socket) => {
+      // Falhas seguidas ao assinar (zera quando dá certo ou o socket reconecta).
+      let subscribeFailures = 0;
       const subscribe = () => {
+        window.clearTimeout(subscribeRetryRef.current);
+        subscribeRetryRef.current = 0;
         socket.emit(
           'room:subscribe',
           { roomId },
@@ -205,25 +216,50 @@ export function useRoomSession(
             data?: { poll?: Poll | null; pendingPolls?: Poll[]; chatMode?: ChatMode };
             error?: { code: string; message: string };
           }) => {
+            // Resposta de um socket que já foi trocado ou derrubado: ignora.
+            if (socketRef.current !== socket) return;
             if (res?.ok) {
+              subscribeFailures = 0;
               setPoll(res.data?.poll ?? null);
               setPendingPolls(res.data?.pendingPolls ?? []);
               setChatMode(res.data?.chatMode ?? 'open');
-            }
-            if (!res?.ok) {
-              dispatch({
-                type: 'FAILED',
-                code: res?.error?.code ?? 'UNKNOWN_ERROR',
-                message: res?.error?.message ?? 'Não foi possível acompanhar a sala.',
-              });
-            } else {
               bump();
+              return;
             }
+            const code = res?.error?.code ?? 'UNKNOWN_ERROR';
+            // Já dentro da call (ex.: o socket reconectou depois de um deploy da API): uma recusa
+            // passageira não derruba a mídia; tenta de novo com espera crescente.
+            const delay = subscribeRetryDelayMs(subscribeFailures);
+            if (
+              phaseRef.current === 'connected' &&
+              !TERMINAL_SUBSCRIBE_ERRORS.has(code) &&
+              delay !== null
+            ) {
+              subscribeFailures += 1;
+              subscribeRetryRef.current = window.setTimeout(() => {
+                subscribeRetryRef.current = 0;
+                // Desconectado, o 'connect' assina de novo quando voltar.
+                if (socketRef.current === socket && socket.connected) subscribe();
+              }, delay);
+              return;
+            }
+            // Sem acompanhar a sala não dá para ficar nela: derruba a mídia junto (senão a pessoa
+            // vê o erro mas continua na call, como um participante fantasma).
+            joinedRef.current = false;
+            teardown();
+            dispatch({
+              type: 'FAILED',
+              code,
+              message: res?.error?.message ?? 'Não foi possível acompanhar a sala.',
+            });
           },
         );
       };
       // Também ao reconectar: a resposta traz o estado atual (docs/backend/eventos-socketio.md).
-      socket.on('connect', subscribe);
+      socket.on('connect', () => {
+        subscribeFailures = 0;
+        subscribe();
+      });
 
       // Mensagens que chegam juntas entram de uma vez (um redesenho só, a cada 150 ms).
       let incoming: ChatMessage[] = [];
@@ -411,6 +447,8 @@ export function useRoomSession(
       const socket = depsRef.current.createSocket();
       socketRef.current = socket;
       wireSocket(socket);
+      // A assinatura já foi recusada (e tudo derrubado): não marca como conectado.
+      if (socketRef.current !== socket) return;
 
       dispatch({ type: 'CONNECTED', lectureMode: result.room.lectureMode });
       // Fila atual de quem pediu a palavra (só reuniões).
@@ -571,6 +609,28 @@ export interface RoomChat {
   close: (pollId: string) => Promise<ChatAck>;
   clear: (pollId: string) => Promise<ChatAck>;
 }
+
+/**
+ * Recusas ao assinar a sala que não passam com o tempo: sem acesso, sala fechada ou inexistente.
+ * Essas derrubam a call na hora; as outras (limite de tentativas, erro interno) são tentadas de novo.
+ */
+const TERMINAL_SUBSCRIBE_ERRORS = new Set([
+  'BANNED_FROM_ROOM',
+  'ROOM_NOT_OPEN',
+  'ROOM_NOT_FOUND',
+  'ROOM_ALREADY_ENDED',
+  'FORBIDDEN',
+  'UNAUTHENTICATED',
+  'VALIDATION_ERROR',
+]);
+
+/** Espera antes da próxima tentativa de assinar (1 s, 2 s, 4 s... até 30 s); null = desiste. */
+export function subscribeRetryDelayMs(failures: number): number | null {
+  if (failures >= SUBSCRIBE_MAX_RETRIES) return null;
+  return Math.min(1_000 * 2 ** failures, 30_000);
+}
+
+const SUBSCRIBE_MAX_RETRIES = 6;
 
 /** Por quanto tempo o "fulano está digitando" fica na tela depois do último aviso. */
 const TYPING_SHOW_MS = 3_500;
