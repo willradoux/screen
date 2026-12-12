@@ -11,6 +11,8 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/coverage/**',
       'apps/web/public/mediapipe/**',
+      // Cópias do repositório que os agentes usam (worktrees): não são código do projeto.
+      '**/.claude/**',
     ],
   },
   js.configs.recommended,
