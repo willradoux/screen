@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DisconnectReason, type Room as LkRoom } from 'livekit-client';
+import { ConnectionError, DisconnectReason, type Room as LkRoom } from 'livekit-client';
 import type { Socket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../shared/lib/api';
@@ -528,6 +528,31 @@ describe('RoomPage: falhas ao entrar', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /tentar de novo/i }));
     expect(await screen.findByRole('button', { name: /entrar na sala/i })).toBeInTheDocument();
+  });
+
+  it('LiveKit recusa o token: diz que a entrada expirou e registra o motivo no console', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    setup();
+    vi.spyOn(api.rooms, 'join').mockResolvedValue(joinResult());
+    lk.connect.mockRejectedValueOnce(ConnectionError.notAllowed('unauthorized', 401));
+    await userEvent.click(await screen.findByRole('button', { name: /entrar na sala/i }));
+    expect(await screen.findByText('Sua entrada expirou, tente de novo.')).toBeInTheDocument();
+    expect(warn).toHaveBeenCalledWith('[screen] lk.connect falhou', 'NotAllowed');
+    expect(lk.disconnect).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('LiveKit inacessível: sugere outra rede ou desligar a VPN', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    setup();
+    vi.spyOn(api.rooms, 'join').mockResolvedValue(joinResult());
+    lk.connect.mockRejectedValueOnce(ConnectionError.serverUnreachable('could not reach'));
+    await userEvent.click(await screen.findByRole('button', { name: /entrar na sala/i }));
+    expect(
+      await screen.findByText(/rede pode estar bloqueando o vídeo.*desligue a VPN/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /tentar de novo/i })).toBeInTheDocument();
+    vi.mocked(console.warn).mockRestore();
   });
 
   it('o servidor recusa acompanhar a sala (assinatura)', async () => {

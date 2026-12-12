@@ -22,6 +22,7 @@ import type {
   Room,
   ChatMode,
 } from '../../shared/lib/types';
+import { connectErrorLabel, describeConnectError } from './connectError';
 import { dropKind } from './disconnect';
 import {
   initialSessionState,
@@ -458,7 +459,11 @@ export function useRoomSession(
       });
       // Guarda já: se a conexão falhar no meio, o teardown ainda consegue derrubá-la.
       mediaRef.current = lk;
-      await lk.connect(result.livekit.url, result.livekit.token);
+      await lk.connect(result.livekit.url, result.livekit.token).catch((err: unknown) => {
+        // Para diagnóstico: o motivo (token recusado, servidor inacessível...) fica no console.
+        console.warn('[screen] lk.connect falhou', connectErrorLabel(err));
+        throw err;
+      });
       // Navegadores só tocam áudio depois de um gesto: o clique em "Entrar" conta.
       await lk.startAudio().catch(() => undefined);
       setMedia(lk);
@@ -489,14 +494,11 @@ export function useRoomSession(
         dispatch({ type: 'RECHECK' });
         return;
       }
-      dispatch({
-        type: 'FAILED',
-        code: err instanceof ApiError ? err.code : 'CONNECTION_FAILED',
-        message:
-          err instanceof ApiError
-            ? describeError(err)
-            : 'Não foi possível conectar à sala de vídeo.',
-      });
+      if (err instanceof ApiError) {
+        dispatch({ type: 'FAILED', code: err.code, message: describeError(err) });
+        return;
+      }
+      dispatch({ type: 'FAILED', ...describeConnectError(err) });
     }
   }, [roomId, wireSocket, teardown]);
 
