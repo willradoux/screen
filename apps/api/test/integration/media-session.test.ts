@@ -154,6 +154,26 @@ describe('sessão de mídia: ociosidade', () => {
     expect((await ctx.media.tick()).idled).toBe(1);
   });
 
+  it('join numa sala já ativa renova o "alguém conectado": não cai em espera antes do connect no LiveKit', async () => {
+    const { ctx, room } = await active();
+    ctx.livekit.people.set(room.id, []);
+    ctx.clock.advance(50_000); // sala vazia há quase 1 minuto
+    expect((await ctx.media.tick()).idled).toBe(0);
+
+    // Alguém entra pelo link (POST /join), mas ainda não conectou no LiveKit.
+    await ctx.live.handle({ userId: OTHER, oldChannelId: null, newChannelId: VOICE_1 });
+    const res = await join(await login(ctx, OTHER), ctx, room.id);
+    expect(res.body.data.sessionActivated).toBe(false);
+
+    ctx.clock.advance(30_000); // passaria do 1 minuto contado da última pessoa conectada
+    expect((await ctx.media.tick()).idled).toBe(0);
+    expect(ctx.rooms.rooms.get(room.id)!.mediaState).toBe('ACTIVE');
+
+    // Se a pessoa nunca conectar, o prazo normal volta a valer.
+    ctx.clock.advance(40_000);
+    expect((await ctx.media.tick()).idled).toBe(1);
+  });
+
   it('ao entrar em espera: avisa a sala, derruba o LiveKit, fecha participações e audita', async () => {
     const { ctx, room } = await active();
     ctx.livekit.people.set(room.id, [{ identity: USER, tracks: [] }]);

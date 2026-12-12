@@ -66,7 +66,14 @@ export class MediaSessionService {
     const at = this.now();
     const updated = await this.deps.rooms.setMediaState(room.id, 'IDLE', 'ACTIVE', at);
     if (!updated) {
-      if (room.mediaState === 'ACTIVE' && !this.tracking.has(room.id)) this.begin(room.id);
+      if (room.mediaState === 'ACTIVE') {
+        // Já ativa: alguém acabou de pedir para entrar, então conta como gente conectada. Sem
+        // isso, uma sala vazia há quase 1 min podia entrar em espera entre o POST /join e o
+        // connect no LiveKit, derrubando quem estava chegando.
+        const t = this.tracking.get(room.id);
+        if (t) t.lastConnectedAt = Math.max(t.lastConnectedAt, at.getTime());
+        else this.begin(room.id);
+      }
       return false; // já estava ativa (ou a sala não está aberta)
     }
     this.begin(room.id);
