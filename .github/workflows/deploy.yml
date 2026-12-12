@@ -99,11 +99,11 @@ jobs:
             devops.commit.title=${{ needs.meta.outputs.title }}
             devops.commit.author=${{ needs.meta.outputs.author }}
             devops.run.url=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          # As URLs entram no JavaScript no build do web; a API ignora.
+          # As URLs entram no JavaScript no build do web; a API ignora. Sem VITE_LANDING_URL: o
+          # container landing não é montado e a LP sai do próprio web, em /sobre.
           build-args: |
             VITE_API_URL=${{ env.API_URL }}/api/v1
             VITE_SOCKET_URL=${{ env.API_URL }}
-            VITE_LANDING_URL=${{ env.APP_URL }}/
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
