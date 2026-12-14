@@ -5,11 +5,22 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Os grupos só juntam minor e patch; cada major vem no seu próprio PR, para um
+    # major incompatível não travar o npm ci do grupo inteiro.
     groups:
       desenvolvimento:
         dependency-type: development
+        update-types: [minor, patch]
       producao:
         dependency-type: production
+        update-types: [minor, patch]
+    ignore:
+      # O typescript-eslint ainda não aceita TS 7.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      # Acompanha a versão do Node em produção (22).
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -18,7 +29,15 @@ updates:
     directory: /apps/api
     schedule:
       interval: monthly
+    ignore:
+      # Produção fica no Node 22 LTS; trocar de major é decisão à parte.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
   - package-ecosystem: docker
     directory: /apps/web
     schedule:
       interval: monthly
+    ignore:
+      # Produção fica no Node 22 LTS; trocar de major é decisão à parte.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
