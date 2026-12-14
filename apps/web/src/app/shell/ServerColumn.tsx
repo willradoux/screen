@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { callSize } from '../../shared/lib/calls';
 import { formatDateTime } from '../../shared/lib/format';
 import { roomPath } from '../../shared/lib/paths';
 import type { CallInfo, Meeting } from '../../shared/lib/types';
@@ -12,7 +13,8 @@ const SHOWN = 5;
 
 /** Uma call do servidor: o nome com a onda, e quem está nela embaixo (como no Discord). */
 function Channel({ call }: { call: CallInfo }) {
-  const people = call.members.length;
+  const people = callSize(call);
+  const listed = call.members.slice(0, SHOWN);
   const live = Boolean(call.roomId);
   const row = (
     <>
@@ -46,13 +48,13 @@ function Channel({ call }: { call: CallInfo }) {
       )}
       {people > 0 && (
         <ul className="ch-members" aria-label={`Na ${call.name}`}>
-          {call.members.slice(0, SHOWN).map((m) => (
+          {listed.map((m) => (
             <li key={m.userId}>
               <Avatar name={m.displayName ?? 'Alguém'} url={m.avatarUrl} size="sm" />
               <span className="truncate">{m.displayName ?? 'Alguém'}</span>
             </li>
           ))}
-          {people > SHOWN && <li className="ch-more">+{people - SHOWN}</li>}
+          {people > listed.length && <li className="ch-more">+{people - listed.length}</li>}
         </ul>
       )}
     </li>
@@ -94,7 +96,7 @@ export function ServerColumn({
   /** A busca das calls falhou e ainda não tem nada pra mostrar: avisa em vez de "Carregando…". */
   failed?: boolean;
 }) {
-  const inCall = calls?.reduce((n, c) => n + c.members.length, 0) ?? 0;
+  const inCall = calls?.reduce((n, c) => n + callSize(c), 0) ?? 0;
   // As calls já chegam da API na ordem do Discord; aqui só se separam as que têm sala aberta.
   const active = calls?.filter((c) => c.roomId) ?? [];
   return (

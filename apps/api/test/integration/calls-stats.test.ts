@@ -84,6 +84,20 @@ describe('GET /calls (status das calls)', () => {
     expect(res.body.data.map((c: { id: string }) => c.id)).toEqual(['5', '4', '3', '2', '1']);
   });
 
+  it('call com mais de 30 pessoas: avatares cortados em 30, mas memberCount traz o total', async () => {
+    const ctx = buildRoomsApp();
+    ctx.configureLives();
+    for (let i = 0; i < 35; i++) {
+      const id = `99500000000000${String(i).padStart(4, '0')}`;
+      await ctx.live.handle({ userId: id, oldChannelId: null, newChannelId: VOICE_1 });
+    }
+    const res = await (await login(ctx, ANA)).get('/api/v1/calls');
+    const one = res.body.data.find((c: { id: string }) => c.id === VOICE_1);
+    expect(one.members).toHaveLength(30);
+    expect(one.memberCount).toBe(35);
+    expect(res.body.data.find((c: { id: string }) => c.id === VOICE_2).memberCount).toBe(0);
+  });
+
   it('o canal AFK do servidor não aparece, mesmo dentro da categoria de lives', async () => {
     const ctx = buildRoomsApp();
     ctx.configureLives();

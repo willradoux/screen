@@ -101,6 +101,42 @@ describe('HomePage + lobby da casca', () => {
     expect(reloadLobby).toHaveBeenCalledTimes(1);
   });
 
+  it('call com mais de 30 pessoas: banner e card contam pelo memberCount, não pelos avatares', async () => {
+    vi.spyOn(api.rooms, 'list').mockResolvedValue({ data: [], page: { next: null, limit: 50 } });
+    const members = Array.from({ length: 30 }, (_, i) => ({
+      userId: String(i),
+      displayName: `P${i}`,
+      avatarUrl: null,
+    }));
+    inRouter(
+      <LobbyContext.Provider
+        value={{
+          calls: [
+            {
+              id: 'c1',
+              name: 'lotada',
+              roomId: null,
+              mediaState: null,
+              roomParticipants: null,
+              members,
+              memberCount: 45,
+            },
+          ],
+          meetings: [],
+          failed: false,
+          reload: () => {},
+        }}
+      >
+        <HomePage />
+      </LobbyContext.Provider>,
+    );
+    const hero = await screen.findByRole('region', { name: 'Agora no Acelera' });
+    expect(hero).toHaveTextContent('45 pessoas em call');
+    const card = screen.getByTestId('call');
+    expect(card).toHaveTextContent('45 pessoas no canal de voz');
+    expect(within(card).getByText('+41')).toBeInTheDocument(); // 4 avatares + 41
+  });
+
   it('calls ainda sem chegar: o banner não afirma 0 pessoas (carregando ou o aviso da coluna)', async () => {
     vi.spyOn(api.rooms, 'list').mockResolvedValue({
       data: [makeRoom({ title: 'Live - Live 1' })],

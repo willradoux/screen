@@ -7,7 +7,10 @@ import type { RoomRepo } from './rooms.types.js';
 export interface CallInfo {
   id: string;
   name: string;
+  /** Até `MAX_LISTED_MEMBERS` pessoas (para os avatares); o total real está em `memberCount`. */
   members: { userId: string; displayName: string | null; avatarUrl: string | null }[];
+  /** Quantas pessoas estão na voz do Discord agora (o total, sem o corte de `members`). */
+  memberCount: number;
   /** Sala de live aberta nessa call, se houver. */
   roomId: string | null;
   mediaState: 'ACTIVE' | 'IDLE' | null;
@@ -36,6 +39,9 @@ export function inDiscordOrder(channels: ChannelInfo[]): ChannelInfo[] {
   );
 }
 
+/** Quantas pessoas de cada call vêm com nome e avatar (cada uma é uma busca no Discord). */
+export const MAX_LISTED_MEMBERS = 30;
+
 export class CallsService {
   constructor(
     private readonly deps: {
@@ -63,7 +69,8 @@ export class CallsService {
 
     return Promise.all(
       calls.map(async (c) => {
-        const ids = this.deps.cache.membersIn(c.id).slice(0, 30);
+        const everyone = this.deps.cache.membersIn(c.id);
+        const ids = everyone.slice(0, MAX_LISTED_MEMBERS);
         const members = await Promise.all(
           ids.map(async (userId) => {
             const p = await this.deps.gateway.getMemberProfile(userId).catch(() => null);
@@ -75,6 +82,7 @@ export class CallsService {
           id: c.id,
           name: c.name,
           members,
+          memberCount: everyone.length,
           roomId: room?.id ?? null,
           mediaState: room?.mediaState ?? null,
           roomParticipants: room ? await this.deps.participations.countOpen(room.id) : null,

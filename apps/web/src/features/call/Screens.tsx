@@ -9,6 +9,7 @@ import { usePersonTint } from '../../shared/lib/personColor';
 import { Loader } from '../../shared/ui/Loader';
 import { StatusCard } from '../../shared/ui/StatusCard';
 import { api } from '../../shared/lib/api';
+import { callSize } from '../../shared/lib/calls';
 import { useAsync } from '../../shared/lib/useAsync';
 import { formatDateTime, formatDuration, timeUntil } from '../../shared/lib/format';
 import { messageFor } from '../../shared/lib/errors';
@@ -177,10 +178,10 @@ export function ReadyScreen({ room, onJoin }: { room: Room; onJoin: () => void }
   const calls = useAsync(() =>
     room.type === 'LIVE' ? api.calls.list() : Promise.resolve([] as CallInfo[]),
   );
-  const members =
-    calls.state.status === 'ready'
-      ? (calls.state.data.find((c) => c.roomId === room.id)?.members ?? [])
-      : [];
+  const call =
+    calls.state.status === 'ready' ? calls.state.data.find((c) => c.roomId === room.id) : undefined;
+  const members = call?.members ?? [];
+  const total = call ? callSize(call) : 0;
   const names = members.map((m) => m.displayName ?? 'alguém');
   const who =
     names.length === 0
@@ -191,7 +192,7 @@ export function ReadyScreen({ room, onJoin }: { room: Room; onJoin: () => void }
         ? `${names[0]} está aqui`
         : names.length === 2
           ? `${names[0]} e ${names[1]} estão aqui`
-          : `${names[0]}, ${names[1]} e mais ${names.length - 2} estão aqui`;
+          : `${names[0]}, ${names[1]} e mais ${Math.max(total, names.length) - 2} estão aqui`;
 
   return (
     <div className="ready rise">

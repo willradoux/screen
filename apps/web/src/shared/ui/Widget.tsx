@@ -36,11 +36,20 @@ export function WidgetCover({
 }
 
 /** Avatares empilhados; passa de `max`, mostra "+N". */
-export function AvatarStack({ people, max = 5 }: { people: Person[]; max?: number }) {
+export function AvatarStack({
+  people,
+  max = 5,
+  total = people.length,
+}: {
+  people: Person[];
+  max?: number;
+  /** Total de pessoas, quando `people` vem cortado (o "+N" conta todo mundo). */
+  total?: number;
+}) {
   const shown = people.slice(0, max);
-  const rest = people.length - shown.length;
+  const rest = Math.max(total, people.length) - shown.length;
   return (
-    <ul className="avatar-stack" aria-label={`${people.length} na call`}>
+    <ul className="avatar-stack" aria-label={`${Math.max(total, people.length)} na call`}>
       {shown.map((p) => (
         <li key={p.userId} title={p.displayName ?? p.userId}>
           <Avatar name={p.displayName ?? '?'} url={p.avatarUrl} size="md" />

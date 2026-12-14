@@ -7,6 +7,7 @@ import { HomeHero, HomeTips } from './HomeHero';
 import { Alert, Button, EmptyState, PageTitle, Section } from '../../shared/ui/ui';
 import { Loader } from '../../shared/ui/Loader';
 import { api } from '../../shared/lib/api';
+import { callSize } from '../../shared/lib/calls';
 import { describeError } from '../../shared/lib/errors';
 import type { CallInfo, Room } from '../../shared/lib/types';
 import { useLobbyContext } from '../../shared/lib/lobby';
@@ -74,7 +75,7 @@ export function HomePage() {
   const later = rooms.filter((room) => room.status !== 'OPEN');
   const roomIds = rooms.map((room) => room.id);
   const extraCalls = (calls ?? []).filter(
-    (c) => c.members.length > 0 && (!c.roomId || !roomIds.includes(c.roomId)),
+    (c) => callSize(c) > 0 && (!c.roomId || !roomIds.includes(c.roomId)),
   ).length;
   // As seções ficam lado a lado, cada uma com a largura dos seus cards (até 4 por linha). O
   // bloco inteiro (título da página junto) tem a largura da fileira e fica no meio.

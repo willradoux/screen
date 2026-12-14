@@ -46,6 +46,22 @@ describe('ServerColumn (coluna do servidor Acelera DEV)', () => {
     expect(screen.queryByRole('link', { name: /estudos/ })).not.toBeInTheDocument();
   });
 
+  it('call com mais gente que os avatares recebidos: conta pelo memberCount (total real)', () => {
+    render(
+      <MemoryRouter>
+        <ServerColumn
+          calls={[
+            call({ id: 'a', name: 'lotada', members: [person('1', 'Will')], memberCount: 42 }),
+            call({ id: 'b', name: 'sem-total', members: [person('2', 'Beto')] }), // API antiga
+          ]}
+          meetings={[]}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('43 pessoas em call agora')).toBeInTheDocument();
+    expect(screen.getByText('+41')).toBeInTheDocument(); // 42 menos o 1 avatar que veio
+  });
+
   it('"Salas ativas" no topo: só calls com sala aberta, com quantos estão na sala e o link', () => {
     render(
       <MemoryRouter>

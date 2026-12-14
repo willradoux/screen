@@ -158,7 +158,10 @@ export interface Recording {
 export interface CallInfo {
   id: string;
   name: string;
+  /** Até 30 pessoas (para os avatares); o total está em `memberCount`. */
   members: { userId: string; displayName: string | null; avatarUrl: string | null }[];
+  /** Total de pessoas na voz do Discord. Ausente em API antiga: use `callSize`. */
+  memberCount?: number;
   roomId: string | null;
   mediaState: 'ACTIVE' | 'IDLE' | null;
   /** Pessoas dentro da sala do Screen (não na voz do Discord); `null` sem sala. */

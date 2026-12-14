@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { api } from '../../shared/lib/api';
+import { callSize } from '../../shared/lib/calls';
 import type { CallInfo } from '../../shared/lib/types';
 import { useAsync } from '../../shared/lib/useAsync';
 import { EmptyState, Section } from '../../shared/ui/ui';
@@ -30,7 +31,7 @@ export function CallsSection({
   const list = calls === undefined ? (own.state.status === 'ready' ? own.state.data : null) : calls;
   if (!list || list.length === 0) return null;
 
-  const withPeople = list.filter((c) => c.members.length > 0);
+  const withPeople = list.filter((c) => callSize(c) > 0);
   const active = withPeople.filter((c) => !c.roomId || !shownRoomIds?.includes(c.roomId));
   if (shownRoomIds && active.length === 0) return null;
 
@@ -52,12 +53,11 @@ export function CallsSection({
                 <span className="sp-cover-badge">
                   <CoverChip icon="mic">Na call</CoverChip>
                 </span>
-                <AvatarStack people={call.members} max={4} />
+                <AvatarStack people={call.members} max={4} total={callSize(call)} />
               </div>
               <h3 className="sp-card-title">{call.name}</h3>
               <p className="sp-card-sub">
-                {call.members.length} {call.members.length === 1 ? 'pessoa' : 'pessoas'} no canal de
-                voz
+                {callSize(call)} {callSize(call) === 1 ? 'pessoa' : 'pessoas'} no canal de voz
               </p>
               <div className="sp-card-actions">
                 {call.roomId ? (

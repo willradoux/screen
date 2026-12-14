@@ -3125,7 +3125,7 @@
       "get": {
         "tags": ["Rooms"],
         "summary": "Status das calls com live (qualquer membro)",
-        "description": "Quem está em cada call habilitada agora (voz do Discord) e a sala/sessão associada, na mesma ordem do Discord. `roomParticipants` é quantas pessoas estão dentro da sala do Screen (`null` sem sala).",
+        "description": "Quem está em cada call habilitada agora (voz do Discord) e a sala/sessão associada, na mesma ordem do Discord. `members` traz até 30 pessoas (nome e avatar); `memberCount` é o total na voz do Discord. `roomParticipants` é quantas pessoas estão dentro da sala do Screen (`null` sem sala).",
         "operationId": "listCalls",
         "security": [
           {

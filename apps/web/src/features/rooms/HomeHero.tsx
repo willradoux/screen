@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { HeroArtwork } from './HeroArtwork';
 import { useOptionalAuth } from '../auth/AuthProvider';
+import { callSize } from '../../shared/lib/calls';
 import { timeUntil } from '../../shared/lib/format';
 import { roomPath } from '../../shared/lib/paths';
 import type { CallInfo, Room } from '../../shared/lib/types';
@@ -53,7 +54,7 @@ export function HomeHero({
 }) {
   const user = useOptionalAuth()?.user;
   const first = user?.displayName.split(/\s+/)[0];
-  const inCall = calls?.reduce((n, c) => n + c.members.length, 0) ?? 0;
+  const inCall = calls?.reduce((n, c) => n + callSize(c), 0) ?? 0;
   const live = rooms.filter((r) => r.status === 'OPEN');
   const next = rooms
     .filter((r) => r.status === 'SCHEDULED' && r.startsAt)
