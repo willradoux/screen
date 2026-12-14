@@ -3,14 +3,27 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const env = vi.hoisted(() => ({ status: 'anonymous', standalone: false }));
+
 vi.mock('../auth/AuthProvider', () => ({
-  useAuth: () => ({ state: { status: 'anonymous' } }),
-  useOptionalAuth: () => ({ state: { status: 'anonymous' } }),
+  useAuth: () => ({ state: { status: env.status } }),
+  useOptionalAuth: () => ({ state: { status: env.status } }),
+}));
+
+vi.mock('../../shared/lib/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../shared/lib/config')>()),
+  get LP_STANDALONE() {
+    return env.standalone;
+  },
 }));
 
 import { LandingPage } from './LandingPage';
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  env.status = 'anonymous';
+  env.standalone = false;
+});
 
 /** Abre a página, liga a TV sem som (o jsdom não tem áudio) e fecha o tutorial. */
 async function openTv() {
@@ -82,5 +95,22 @@ describe('LandingPage (/sobre): a TV', () => {
       'aria-pressed',
       'false',
     );
+  });
+
+  it('logado (LP dentro do app): "Entrar" vira "Abrir o Screen", levando às salas', async () => {
+    env.status = 'authenticated';
+    await openTv();
+    const open = screen.getAllByRole('link', { name: /Abrir o Screen/ });
+    expect(open.length).toBeGreaterThanOrEqual(2);
+    for (const link of open) expect(link).toHaveAttribute('href', '/dashboard');
+    expect(screen.queryByRole('link', { name: /Entrar/ })).not.toBeInTheDocument();
+  });
+
+  it('LP separada: mesmo com sessão, mantém "Entrar"', async () => {
+    env.status = 'authenticated';
+    env.standalone = true;
+    await openTv();
+    expect(screen.getAllByRole('link', { name: /Entrar/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: /Abrir o Screen/ })).not.toBeInTheDocument();
   });
 });

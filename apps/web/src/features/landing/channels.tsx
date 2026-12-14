@@ -11,7 +11,7 @@ import { HOME } from '../../shared/lib/paths';
 function Cta({ logged }: { logged: boolean }) {
   return logged ? (
     <AppLink to={HOME} className="lp-btn lp-btn-main">
-      Ir para as salas <Icon name="arrow_forward" size="1.1em" />
+      Abrir o Screen <Icon name="arrow_forward" size="1.1em" />
     </AppLink>
   ) : (
     <a href={api.loginUrl(HOME)} className="lp-btn lp-btn-main">

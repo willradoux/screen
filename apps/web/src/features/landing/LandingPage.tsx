@@ -18,6 +18,7 @@ import { Knob, Osd } from './tv-parts';
 import { Tutorial, markTutorialSeen, tutorialSeen } from './Tutorial';
 import { useSound } from './useSound';
 import { HOME } from '../../shared/lib/paths';
+import { LP_STANDALONE } from '../../shared/lib/config';
 
 /*
  * Página de apresentação do Screen (/sobre). A página é uma TV numa paisagem: cada canal é uma
@@ -39,8 +40,10 @@ function GithubMark() {
 }
 
 export function LandingPage() {
-  // Na LP separada não há login do app: quem clica em Entrar passa pelo Discord e cai nas salas.
-  const logged = useOptionalAuth()?.state.status === 'authenticated';
+  // Logado (LP dentro do app): os botões de entrar viram "Abrir o Screen". Na LP separada não há
+  // login do app: fica sempre "Entrar", que passa pelo Discord e cai nas salas.
+  const authed = useOptionalAuth()?.state.status === 'authenticated';
+  const logged = !LP_STANDALONE && authed;
   const [ch, setCh] = useState(0);
   const [booted, setBooted] = useState(false);
   const [auto, setAuto] = useState(() => !motionOff());
@@ -231,7 +234,7 @@ export function LandingPage() {
           </button>
           {logged ? (
             <AppLink to={HOME} className="lp-btn lp-btn-small">
-              Salas
+              Abrir o Screen
             </AppLink>
           ) : (
             <a href={api.loginUrl(HOME)} className="lp-btn lp-btn-small">
