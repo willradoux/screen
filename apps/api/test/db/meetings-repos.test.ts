@@ -150,4 +150,20 @@ describe('ParticipationRepo: histórico para o relatório (MongoDB)', () => {
     await repo.open({ ...base, userId: 'b', at: rejoin });
     expect(await repo.lastActivityAt(base.roomId)).toEqual(rejoin);
   });
+
+  it('lastLeftAt é a última saída daquela pessoa naquela sala (null se nunca saiu)', async () => {
+    await repo.open({ ...base, userId: 'a', at: NOW });
+    expect(await repo.lastLeftAt(base.roomId, 'a')).toBeNull();
+
+    const first = new Date(NOW.getTime() + 60_000);
+    await repo.close(base.roomId, 'a', 'LEFT', first);
+    await repo.open({ ...base, userId: 'a', at: new Date(NOW.getTime() + 90_000) });
+    const second = new Date(NOW.getTime() + 120_000);
+    await repo.close(base.roomId, 'a', 'DISCONNECTED', second);
+    await repo.open({ ...base, userId: 'b', at: NOW });
+    await repo.close(base.roomId, 'b', 'LEFT', new Date(NOW.getTime() + 999_000));
+
+    expect(await repo.lastLeftAt(base.roomId, 'a')).toEqual(second);
+    expect(await repo.lastLeftAt('outra-sala', 'a')).toBeNull();
+  });
 });

@@ -21,6 +21,11 @@ export interface MediaSessionDeps {
   pollMs?: number;
   /** Quanto tempo uma sala sem ninguém conectado espera antes de entrar em espera (ms). */
   emptyGraceMs?: number;
+  /**
+   * Participação aberta há menos que isso não é fechada pela conciliação, mesmo fora do LiveKit
+   * (quem acabou de conectar pode ainda não aparecer na lista). Em ms.
+   */
+  orphanGraceMs?: number;
   now?: () => Date;
 }
 
@@ -41,6 +46,11 @@ const VIDEO_SOURCES = new Set(['camera', 'screen_share']);
  *  - sem ninguém transmitindo câmera/tela por `idleSessionMinutes`,
  * a sessão entra em ESPERA: derruba o LiveKit e avisa quem estiver na página. Quem entra pelo link
  * depois "ativa" de novo, e tem `activationGraceMinutes` para alguém começar a transmitir.
+ *
+ * Na mesma passada concilia as participações de todas as salas abertas (lives e reuniões) com
+ * quem está de fato no LiveKit: uma participação fica aberta para sempre se o webhook de saída
+ * se perde (API reiniciando no deploy), o que infla a contagem, dá "sala cheia" falso e impede
+ * o fim automático da reunião vazia.
  */
 export class MediaSessionService {
   private readonly tracking = new Map<string, Tracking>();
@@ -128,8 +138,11 @@ export class MediaSessionService {
     }
   }
 
-  /** Uma passada: olha o LiveKit de cada live ativa e coloca em espera as ociosas. */
-  async tick(): Promise<{ idled: number }> {
+  /**
+   * Uma passada: olha o LiveKit de cada live ativa e coloca em espera as ociosas; depois fecha
+   * as participações órfãs (abertas no banco, fora do LiveKit) de todas as salas abertas.
+   */
+  async tick(): Promise<{ idled: number; orphans: number }> {
     const settings = await this.deps.settings.get(this.deps.guildId);
     const idleMs = settings.idleSessionMinutes * 60_000;
     const graceMs = settings.activationGraceMinutes * 60_000;
@@ -137,10 +150,12 @@ export class MediaSessionService {
     const open = await this.deps.rooms.listOpenLive(this.deps.guildId);
     const now = this.now().getTime();
     let idled = 0;
+    let orphans = 0;
 
     for (const room of open) {
       if (room.mediaState !== 'ACTIVE') {
         this.tracking.delete(room.id);
+        orphans += await this.closeOrphans(room.id);
         continue;
       }
       let t = this.tracking.get(room.id);
@@ -178,10 +193,59 @@ export class MediaSessionService {
           await this.goIdle(room, people.length === 0 ? 'NOBODY_CONNECTED' : 'NOBODY_STREAMING')
         ) {
           idled += 1;
+          continue; // em espera já fecha todas as participações
         }
       }
+      orphans += await this.closeOrphans(room.id, people);
     }
-    return { idled };
+
+    const meetings = await this.deps.rooms.listMeetings(this.deps.guildId, ['OPEN']);
+    for (const room of meetings) orphans += await this.closeOrphans(room.id);
+    return { idled, orphans };
+  }
+
+  /**
+   * Fecha como `DISCONNECTED` as participações abertas de quem não está no LiveKit. `people` é a
+   * lista já consultada nesta passada; sem ela, consulta (só se houver participação a conferir).
+   * LiveKit fora do ar: não fecha nada. Devolve quantas fechou.
+   */
+  private async closeOrphans(roomId: string, people?: { identity: string }[]): Promise<number> {
+    const limit = this.now().getTime() - (this.deps.orphanGraceMs ?? 60_000);
+    const suspects = (await this.deps.participations.listOpen(roomId)).filter(
+      (p) => p.joinedAt.getTime() <= limit,
+    );
+    if (suspects.length === 0) return 0;
+
+    let connected = people;
+    if (!connected) {
+      try {
+        connected = await this.deps.livekit.listParticipants(roomId);
+      } catch (err) {
+        this.deps.logger.warn({ err, roomId }, 'LiveKit indisponível ao conciliar participações');
+        return 0;
+      }
+    }
+    const identities = new Set(connected.map((p) => p.identity));
+
+    let closed = 0;
+    for (const p of suspects) {
+      if (identities.has(p.userId)) continue;
+      const done = await this.deps.participations.close(
+        roomId,
+        p.userId,
+        'DISCONNECTED',
+        this.now(),
+      );
+      if (!done) continue; // fechada no meio do caminho (webhook chegou)
+      closed += 1;
+      this.deps.logger.info({ roomId, userId: p.userId }, 'participação órfã fechada');
+      this.deps.realtime.toRoom(roomId, 'participant:left', {
+        roomId,
+        userId: p.userId,
+        reason: 'DISCONNECTED',
+      });
+    }
+    return closed;
   }
 
   /** Coloca em espera: derruba o vídeo, fecha as participações e avisa. Idempotente. */

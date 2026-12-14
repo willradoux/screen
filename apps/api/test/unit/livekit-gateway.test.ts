@@ -129,7 +129,22 @@ describe('verifyWebhook (SDK real)', () => {
   it('evento sem sala nem participante vira nulos', async () => {
     const b = JSON.stringify({ event: 'egress_started' });
     const event = await gateway.verifyWebhook(b, await signWebhookBody(b, KEY, SECRET));
-    expect(event).toEqual({ event: 'egress_started', roomName: null, participant: null });
+    expect(event).toEqual({
+      event: 'egress_started',
+      roomName: null,
+      participant: null,
+      createdAt: null,
+    });
+  });
+
+  it('createdAt (segundos) vira Date, para ordenar webhooks que chegam fora de ordem', async () => {
+    const b = JSON.stringify({
+      event: 'participant_left',
+      room: { name: 'r' },
+      createdAt: '1767261605',
+    });
+    const event = await gateway.verifyWebhook(b, await signWebhookBody(b, KEY, SECRET));
+    expect(event.createdAt).toEqual(new Date('2026-01-01T10:00:05Z'));
   });
 });
 

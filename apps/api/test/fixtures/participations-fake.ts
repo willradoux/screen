@@ -89,6 +89,13 @@ export class MemoryParticipations implements ParticipationRepo {
     return times.length ? new Date(Math.max(...times)) : null;
   }
 
+  async lastLeftAt(roomId: string, userId: string) {
+    const times = this.rows
+      .filter((r) => r.roomId === roomId && r.userId === userId && r.leftAt)
+      .map((r) => r.leftAt!.getTime());
+    return times.length ? new Date(Math.max(...times)) : null;
+  }
+
   private latest(roomId: string, userId: string) {
     return this.rows
       .filter((r) => r.roomId === roomId && r.userId === userId)

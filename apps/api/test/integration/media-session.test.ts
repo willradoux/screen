@@ -253,3 +253,81 @@ describe('sessão de mídia: ociosidade', () => {
     expect((await ctx.media.tick()).idled).toBe(1);
   });
 });
+
+describe('conciliação de participações órfãs', () => {
+  const openRow = (ctx: RoomsCtx, roomId: string, userId: string) =>
+    ctx.participations.open({
+      roomId,
+      userId,
+      displayName: userId,
+      avatarUrl: null,
+      role: 'MEMBER',
+      at: ctx.clock.now(),
+    });
+
+  it('live ativa: fecha como DISCONNECTED quem está aberto no banco mas fora do LiveKit', async () => {
+    const ctx = buildRoomsApp();
+    const room = await liveRoom(ctx);
+    await join(await login(ctx, USER), ctx, room.id);
+    await openRow(ctx, room.id, USER);
+    await openRow(ctx, room.id, OTHER); // o left do OTHER se perdeu
+    publishing(ctx, room.id, USER, 'camera');
+    ctx.emitter.events.length = 0;
+
+    ctx.clock.advance(61_000);
+    expect(await ctx.media.tick()).toEqual({ idled: 0, orphans: 1 });
+    expect(await ctx.participations.findOpen(room.id, USER)).not.toBeNull();
+    expect(ctx.participations.rows.find((r) => r.userId === OTHER)!.leaveReason).toBe(
+      'DISCONNECTED',
+    );
+    expect(ctx.emitter.of('participant:left').map((e) => e.payload)).toEqual([
+      { roomId: room.id, userId: OTHER, reason: 'DISCONNECTED' },
+    ]);
+    // Na passada seguinte não há mais nada a fechar.
+    expect((await ctx.media.tick()).orphans).toBe(0);
+  });
+
+  it('tolerância: quem abriu há menos de 60 s não é fechado (pode estar conectando)', async () => {
+    const ctx = buildRoomsApp();
+    const room = await liveRoom(ctx);
+    await join(await login(ctx, USER), ctx, room.id);
+    publishing(ctx, room.id, USER, 'camera');
+    await openRow(ctx, room.id, USER);
+    ctx.clock.advance(30_000);
+    await openRow(ctx, room.id, OTHER);
+
+    ctx.clock.advance(40_000);
+    expect((await ctx.media.tick()).orphans).toBe(0);
+    ctx.clock.advance(30_000);
+    expect((await ctx.media.tick()).orphans).toBe(1);
+  });
+
+  it('reunião aberta: fecha órfãs (destrava o fim automático da reunião vazia)', async () => {
+    const ctx = buildRoomsApp();
+    const meeting = await openMeeting(ctx);
+    await openRow(ctx, meeting.id, USER);
+    ctx.clock.advance(2 * MIN);
+    expect((await ctx.media.tick()).orphans).toBe(1);
+    expect(await ctx.participations.countOpen(meeting.id)).toBe(0);
+  });
+
+  it('reunião com a pessoa no LiveKit: não mexe', async () => {
+    const ctx = buildRoomsApp();
+    const meeting = await openMeeting(ctx);
+    await openRow(ctx, meeting.id, USER);
+    ctx.livekit.people.set(meeting.id, [{ identity: USER, tracks: [] }]);
+    ctx.clock.advance(2 * MIN);
+    expect((await ctx.media.tick()).orphans).toBe(0);
+    expect(await ctx.participations.countOpen(meeting.id)).toBe(1);
+  });
+
+  it('LiveKit fora do ar: não fecha nada', async () => {
+    const ctx = buildRoomsApp();
+    const meeting = await openMeeting(ctx);
+    await openRow(ctx, meeting.id, USER);
+    ctx.livekit.down = true;
+    ctx.clock.advance(10 * MIN);
+    expect((await ctx.media.tick()).orphans).toBe(0);
+    expect(await ctx.participations.countOpen(meeting.id)).toBe(1);
+  });
+});

@@ -240,3 +240,65 @@ describe('participant_left e room_finished', () => {
     expect(ctx.rooms.rooms.get(room.id)!.status).toBe('OPEN');
   });
 });
+
+describe('webhooks fora de ordem', () => {
+  const at = (iso: string) => new Date(iso);
+
+  it('participant_joined que chega depois do left da mesma conexão não reabre', async () => {
+    const ctx = buildRoomsApp();
+    const room = await openLive(ctx);
+    await deliver(ctx, { ...left(room.id, USER, 'other'), createdAt: at('2026-01-01T10:00:05Z') });
+    await deliver(ctx, {
+      ...joined(room.id, USER, meta('MEMBER')),
+      createdAt: at('2026-01-01T10:00:02Z'),
+    });
+    expect(ctx.participations.rows).toHaveLength(0);
+    expect(ctx.emitter.of('participant:joined')).toHaveLength(0);
+  });
+
+  it('entrada atrasada depois de uma saída já registrada no banco também é ignorada', async () => {
+    const ctx = buildRoomsApp();
+    const room = await openLive(ctx);
+    await deliver(ctx, {
+      ...joined(room.id, USER, meta('MEMBER')),
+      createdAt: at('2026-01-01T10:00:00Z'),
+    });
+    await deliver(ctx, { ...left(room.id, USER, 'other'), createdAt: at('2026-01-01T10:00:10Z') });
+    // Reenvio atrasado de um join anterior à saída.
+    await deliver(ctx, {
+      ...joined(room.id, USER, meta('MEMBER')),
+      createdAt: at('2026-01-01T10:00:04Z'),
+    });
+    expect(ctx.participations.rows).toHaveLength(1);
+    expect(ctx.participations.rows[0]!.leftAt).toEqual(at('2026-01-01T10:00:10Z'));
+  });
+
+  it('voltar depois de sair (mesmo segundo ou depois) abre de novo normalmente', async () => {
+    const ctx = buildRoomsApp();
+    const room = await openLive(ctx);
+    await deliver(ctx, {
+      ...joined(room.id, USER, meta('MEMBER')),
+      createdAt: at('2026-01-01T10:00:00Z'),
+    });
+    await deliver(ctx, { ...left(room.id, USER, 'client'), createdAt: at('2026-01-01T10:00:07Z') });
+    await deliver(ctx, {
+      ...joined(room.id, USER, meta('MEMBER')),
+      createdAt: at('2026-01-01T10:00:07Z'),
+    });
+    expect(ctx.participations.rows).toHaveLength(2);
+    expect(ctx.participations.rows[1]).toMatchObject({
+      leftAt: null,
+      joinedAt: at('2026-01-01T10:00:07Z'),
+    });
+  });
+
+  it('sem createdAt vale a hora de chegada (sair e voltar continua funcionando)', async () => {
+    const ctx = buildRoomsApp();
+    const room = await openLive(ctx);
+    await deliver(ctx, joined(room.id, USER, meta('MEMBER')));
+    await deliver(ctx, left(room.id, USER, 'client'));
+    ctx.clock.advance(1000);
+    await deliver(ctx, joined(room.id, USER, meta('MEMBER')));
+    expect(await ctx.participations.countOpen(room.id)).toBe(1);
+  });
+});

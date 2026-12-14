@@ -36,6 +36,9 @@ function parseMetadata(metadata: string): { role: Role; avatarUrl: string | null
   }
 }
 
+/** Por quanto tempo lembrar de uma saída, para reconhecer um `participant_joined` atrasado. */
+const RECENT_LEFT_MS = 10 * 60_000;
+
 /**
  * Eventos do LiveKit. O webhook é informativo e idempotente: quem decide o acesso
  * é sempre o `join`. A única decisão tomada aqui é derrubar quem conectou sem
@@ -43,6 +46,12 @@ function parseMetadata(metadata: string): { role: Role; avatarUrl: string | null
  */
 export class LiveKitWebhookHandler {
   private readonly now: () => Date;
+  /**
+   * Saídas recentes (`sala:pessoa` -> hora do evento). Guarda também as que não fecharam nada:
+   * se o `participant_left` chega antes do `participant_joined` da mesma conexão, o banco não
+   * tem nenhuma saída registrada.
+   */
+  private readonly recentLefts = new Map<string, number>();
 
   constructor(private readonly deps: WebhookDeps) {
     this.now = deps.now ?? (() => new Date());
@@ -69,9 +78,37 @@ export class LiveKitWebhookHandler {
     }
   }
 
+  /** Hora do evento no LiveKit; sem ela, a hora em que chegou. */
+  private eventTime(event: LiveKitEvent): Date {
+    return event.createdAt ?? this.now();
+  }
+
+  private rememberLeft(roomName: string, userId: string, at: Date): void {
+    const limit = this.now().getTime() - RECENT_LEFT_MS;
+    for (const [key, time] of this.recentLefts) {
+      if (time < limit) this.recentLefts.delete(key);
+    }
+    const key = `${roomName}:${userId}`;
+    this.recentLefts.set(key, Math.max(this.recentLefts.get(key) ?? 0, at.getTime()));
+  }
+
+  /**
+   * Já existe uma saída posterior a esta entrada? (webhooks fora de ordem). O `createdAt` do
+   * LiveKit vem truncado em segundos: a entrada pode ter sido até 999 ms depois dele, então só
+   * conta a saída que veio depois disso (na dúvida, abre; a conciliação fecha se sobrar).
+   */
+  private async leftAfter(roomName: string, userId: string, event: LiveKitEvent): Promise<boolean> {
+    const latestJoin = event.createdAt ? event.createdAt.getTime() + 999 : this.now().getTime();
+    const remembered = this.recentLefts.get(`${roomName}:${userId}`) ?? 0;
+    if (remembered > latestJoin) return true;
+    const stored = await this.deps.participations.lastLeftAt(roomName, userId);
+    return stored !== null && stored.getTime() > latestJoin;
+  }
+
   private async onJoined(event: LiveKitEvent): Promise<void> {
     const { roomName, participant } = event;
     if (!roomName || !participant) return;
+    const at = this.eventTime(event);
 
     const room = await this.deps.rooms.findById(roomName);
     if (!room) return; // sala de outro sistema
@@ -96,13 +133,19 @@ export class LiveKitWebhookHandler {
       return;
     }
 
+    // Entrada que chegou depois da saída da mesma conexão: não reabre (ficaria órfã).
+    if (await this.leftAfter(room.id, userId, event)) {
+      this.deps.logger.info({ roomId: room.id, userId }, 'entrada atrasada (já saiu): ignorada');
+      return;
+    }
+
     const { participation, created } = await this.deps.participations.open({
       roomId: room.id,
       userId,
       displayName: participant.name || userId,
       avatarUrl,
       role,
-      at: this.now(),
+      at,
     });
     if (!created) return;
 
@@ -128,9 +171,11 @@ export class LiveKitWebhookHandler {
     if (participant.leaveCause === 'duplicate') return;
 
     const userId = participant.identity;
+    const at = this.eventTime(event);
+    this.rememberLeft(roomName, userId, at);
     this.deps.presence.clearTimer(roomName, userId);
     const reason = participant.leaveCause === 'client' ? 'LEFT' : 'DISCONNECTED';
-    const closed = await this.deps.participations.close(roomName, userId, reason, this.now());
+    const closed = await this.deps.participations.close(roomName, userId, reason, at);
     if (closed) {
       opsLog.info(
         'Saiu da sala',

@@ -46,6 +46,8 @@ export interface ParticipationRepo {
   listAll(roomId: string): Promise<Participation[]>;
   /** Último momento em que alguém entrou ou saiu. `null` se nunca houve ninguém. */
   lastActivityAt(roomId: string): Promise<Date | null>;
+  /** Quando essa pessoa saiu desta sala pela última vez. `null` se nunca saiu. */
+  lastLeftAt(roomId: string, userId: string): Promise<Date | null>;
   /**
    * Fontes silenciadas pela moderação para essa pessoa nesta sala. Vale a participação mais
    * recente (aberta ou não): sair e voltar não desfaz o silenciamento.
@@ -202,6 +204,13 @@ export function createParticipationRepo(): ParticipationRepo {
       ]);
       const times = [joined?.joinedAt, left?.leftAt].filter((d): d is Date => d instanceof Date);
       return times.length ? new Date(Math.max(...times.map((d) => d.getTime()))) : null;
+    },
+
+    async lastLeftAt(roomId, userId) {
+      const doc = await ParticipationModel.findOne({ roomId, userId, leftAt: { $ne: null } })
+        .sort({ leftAt: -1 })
+        .lean();
+      return doc?.leftAt ?? null;
     },
   };
 }

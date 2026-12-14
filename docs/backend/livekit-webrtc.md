@@ -87,12 +87,14 @@ O backend valida a assinatura com `WebhookReceiver`. Eventos:
 
 | Evento | Ação no backend |
 |---|---|
-| `participant_joined` | Valida de novo (sala aberta, presença na call), abre a `participation` e emite `participant:joined`. Idempotente |
+| `participant_joined` | Valida de novo (sala aberta, presença na call), abre a `participation` e emite `participant:joined`. Idempotente. **Não reabre** se já houver uma saída dessa pessoa posterior ao `createdAt` do evento (webhook fora de ordem) |
 | `participant_left` | Fecha a participação (`LEFT` se o cliente pediu, senão `DISCONNECTED`) e emite `participant:left`. **Ignora** `DUPLICATE_IDENTITY` (reconexão com a mesma identidade) |
 | `track_published` | Aceito e ignorado por enquanto (estado de câmera/tela virá com a moderação) |
 | `room_finished` | Fecha as participações que sobraram. **Não** encerra a sala do Screem: a live depende do canal de voz, não do LiveKit |
 
 O webhook é **informativo** e idempotente: a decisão de acesso é sempre no `join`.
+
+Os horários de entrada e saída vêm do `createdAt` do evento (segundos), quando presente. Como um webhook pode se perder (API reiniciando no deploy), a cada passada da sessão de mídia (30 s) o backend **concilia** as participações abertas de todas as salas abertas com `listParticipants` do LiveKit: quem está aberto há mais de 60 s e não aparece no LiveKit é fechado como `DISCONNECTED` (com `participant:left`). LiveKit fora do ar: não fecha nada.
 
 ## Qualidade e capacidade
 

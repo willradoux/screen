@@ -58,6 +58,11 @@ export interface EgressUpdate {
 export interface LiveKitEvent {
   event: string;
   roomName: string | null;
+  /**
+   * Quando o LiveKit gerou o evento (precisão de segundos). Os webhooks podem chegar fora de
+   * ordem; é por aqui que se sabe qual veio antes. Ausente: vale a hora em que chegou.
+   */
+  createdAt?: Date | null | undefined;
   /** Só nos eventos `egress_*`. */
   egress?: EgressUpdate | undefined;
   participant: {
@@ -292,6 +297,7 @@ export function createLiveKitGateway(env: LiveKitEnv): LiveKitGateway {
       return {
         event: event.event,
         roomName: event.room?.name || eg?.roomName || null,
+        createdAt: Number(event.createdAt) > 0 ? new Date(Number(event.createdAt) * 1000) : null,
         egress: eg
           ? {
               egressId: eg.egressId,
