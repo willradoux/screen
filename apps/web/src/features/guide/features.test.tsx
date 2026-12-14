@@ -1,8 +1,9 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FeaturesPage } from './FeaturesPage';
+import { apiError, makeUser, mockMe, renderWithApp } from '../../test/helpers';
 
 const setup = () =>
   render(
@@ -12,6 +13,8 @@ const setup = () =>
   );
 
 describe('FeaturesPage', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('abre na aba "O que tem", sem exigir login, com os recursos principais', () => {
     setup();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Transmita tela/);
@@ -40,5 +43,24 @@ describe('FeaturesPage', () => {
     setup();
     expect(screen.getByRole('link', { name: 'Entrar' })).toHaveAttribute('href', '/dashboard');
     expect(screen.getByRole('button', { name: /tema/i })).toBeInTheDocument();
+  });
+
+  it('deslogado (dentro do app): continua "Entrar"', async () => {
+    mockMe(apiError(401, 'UNAUTHENTICATED'));
+    renderWithApp(<FeaturesPage />, { route: '/features' });
+    expect(await screen.findByRole('link', { name: 'Entrar' })).toHaveAttribute(
+      'href',
+      '/dashboard',
+    );
+  });
+
+  it('logado: o "Entrar" vira "Voltar para as salas"', async () => {
+    mockMe(makeUser());
+    renderWithApp(<FeaturesPage />, { route: '/features' });
+    expect(await screen.findByRole('link', { name: 'Voltar para as salas' })).toHaveAttribute(
+      'href',
+      '/dashboard',
+    );
+    expect(screen.queryByRole('link', { name: 'Entrar' })).not.toBeInTheDocument();
   });
 });

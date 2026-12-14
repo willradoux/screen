@@ -244,6 +244,12 @@ body {
   padding-top: 44px;
 }
 
+/* Cabeçalho próprio das páginas sem login (guia de recursos): o mesmo respiro do título das
+   outras páginas, senão ele cola no topo do painel (o .hub-main não tem padding em cima). */
+.guide-head {
+  padding-top: 44px;
+}
+
 .page-title h1 {
   font-size: clamp(30px, 4vw, 46px);
   font-weight: 450 !important;

@@ -5,6 +5,7 @@ import { ThemeToggle } from '../../shared/ui/ThemeToggle';
 import { SplitPanels } from '../../shared/ui/SplitPanels';
 import { LogoMark } from '../../shared/ui/Wordmark';
 import { HOME } from '../../shared/lib/paths';
+import { useOptionalAuth } from '../auth/AuthProvider';
 
 interface Feature {
   icon: IconName;
@@ -305,8 +306,10 @@ function StepList({ steps }: { steps: Step[] }) {
 
 /**
  * Página pública (sem login) que apresenta o Screen e ensina a usar, para membros e para admins.
+ * Quem já está logado vê "Voltar para as salas" no lugar de "Entrar".
  */
 export function FeaturesPage() {
+  const loggedIn = Boolean(useOptionalAuth()?.user);
   const initial = (typeof location !== 'undefined' ? location.hash.replace('#', '') : '') as Tab;
   const [tab, setTab] = useState<Tab>(TABS.some((t) => t.id === initial) ? initial : 'recursos');
 
@@ -356,13 +359,13 @@ export function FeaturesPage() {
               <ThemeToggle />
             </div>
             <Link to={HOME} className="btn btn-primary w-full">
-              Entrar
+              {loggedIn ? 'Voltar para as salas' : 'Entrar'}
             </Link>
           </div>
         </>
       }
     >
-      <header className="rise max-w-2xl">
+      <header className="guide-head rise max-w-2xl">
         <p className="eyebrow">
           <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-brand-400" />
           Guia de uso
