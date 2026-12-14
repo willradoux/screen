@@ -34,6 +34,7 @@ import { createSocketServer, type SocketServer } from './realtime/socket.js';
 import { createLogger } from './shared/logger.js';
 import { opsLog } from './shared/ops-log.js';
 import { realScheduler } from './shared/scheduler.js';
+import { createShutdown } from './shared/shutdown.js';
 
 const env = loadEnv();
 const logger = createLogger(env);
@@ -265,19 +266,21 @@ if (discord) {
   });
 }
 
+// Se algo travar ao fechar, sai com 1 depois de 10 s (em vez de esperar o SIGKILL do orquestrador).
+const shutdown = createShutdown({
+  logger,
+  exit: (code) => process.exit(code),
+  close: async () => {
+    discord?.meetingScheduler.stop();
+    mediaSessions.stop();
+    recordingService?.stopJanitor();
+    metricsServer?.close();
+    await sockets?.close();
+    await discord?.bot.stop();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await disconnectDb();
+  },
+});
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(sig, () => {
-    logger.info(`${sig} recebido, encerrando`);
-    void (async () => {
-      discord?.meetingScheduler.stop();
-      mediaSessions.stop();
-      recordingService?.stopJanitor();
-      metricsServer?.close();
-      await sockets?.close();
-      await discord?.bot.stop();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-      await disconnectDb();
-      process.exit(0);
-    })();
-  });
+  process.on(sig, () => void shutdown(sig));
 }
