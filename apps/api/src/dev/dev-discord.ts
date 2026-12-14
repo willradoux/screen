@@ -136,6 +136,10 @@ export class DevGateway implements DiscordGateway {
     return p.roles;
   }
 
+  async afkChannelId() {
+    return null;
+  }
+
   async guildAvailable() {
     return true;
   }

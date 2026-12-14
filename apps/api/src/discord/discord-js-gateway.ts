@@ -110,6 +110,10 @@ export class DiscordJsGateway implements DiscordGateway {
     return out;
   }
 
+  async afkChannelId(): Promise<string | null> {
+    return this.client.guilds.cache.get(this.guildId)?.afkChannelId ?? null;
+  }
+
   async guildAvailable(): Promise<boolean> {
     return this.client.isReady() && this.client.guilds.cache.has(this.guildId);
   }

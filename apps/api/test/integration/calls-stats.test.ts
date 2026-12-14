@@ -84,6 +84,16 @@ describe('GET /calls (status das calls)', () => {
     expect(res.body.data.map((c: { id: string }) => c.id)).toEqual(['5', '4', '3', '2', '1']);
   });
 
+  it('o canal AFK do servidor não aparece, mesmo dentro da categoria de lives', async () => {
+    const ctx = buildRoomsApp();
+    ctx.configureLives();
+    ctx.gateway.afkChannel = VOICE_2;
+    const res = await (await login(ctx, ANA)).get('/api/v1/calls');
+    const ids = res.body.data.map((c: { id: string }) => c.id);
+    expect(ids).toContain(VOICE_1);
+    expect(ids).not.toContain(VOICE_2);
+  });
+
   it('sem calls configuradas: lista vazia; sem login: 401', async () => {
     const ctx = buildRoomsApp();
     Object.assign(ctx.settings.settings, { liveCategoryId: null, liveChannelIds: [] });

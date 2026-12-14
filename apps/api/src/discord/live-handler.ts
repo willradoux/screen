@@ -57,11 +57,13 @@ export class LiveVoiceHandler {
 
   /**
    * A call está habilitada para lives? Vale se foi escolhida no painel (`liveChannelIds`) ou se
-   * está dentro da categoria configurada. Devolve o nome da call.
+   * está dentro da categoria configurada. O canal AFK do servidor nunca vale (o Discord joga
+   * gente parada lá). Devolve o nome da call.
    */
   private async liveChannelName(channelId: string): Promise<string | null> {
     const settings = await this.deps.settings.get(this.deps.guildId);
     if (!settings.liveCategoryId && settings.liveChannelIds.length === 0) return null;
+    if (channelId === (await this.deps.gateway.afkChannelId())) return null;
     const channel = await this.deps.gateway.getChannel(channelId);
     if (!channel || channel.kind !== 'voice') return null;
     const chosen = settings.liveChannelIds.includes(channelId);
@@ -157,11 +159,16 @@ export class LiveVoiceHandler {
     this.deps.cache.replaceAll(await this.deps.gateway.listVoiceStates());
     const settings = await this.deps.settings.get(this.deps.guildId);
     const open = await this.deps.rooms.listOpenLive(this.deps.guildId);
+    const afkChannelId = await this.deps.gateway.afkChannelId();
 
     for (const room of open) {
       const channelId = room.voiceChannelId;
       if (!channelId) continue;
-      if (this.deps.cache.count(channelId) === 0) {
+      if (channelId === afkChannelId) {
+        // Live aberta no canal AFK (de antes de ele ser ignorado): não deveria existir.
+        this.deps.logger.info({ roomId: room.id }, 'live no canal AFK: encerrando');
+        await this.deps.roomService.endRoom(room.id, 'CANCELED');
+      } else if (this.deps.cache.count(channelId) === 0) {
         await this.deps.roomService.endRoom(room.id, 'VOICE_EMPTY');
       } else {
         await this.deps.announcer.refresh(room).catch((err) => {

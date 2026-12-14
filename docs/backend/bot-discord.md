@@ -56,6 +56,8 @@ se old.channelId pertence à categoria e saiu:
 
 Eventos de quem não mudou de canal (mutar, ligar câmera) são ignorados.
 
+O **canal AFK** do servidor (`guild.afkChannelId`) nunca vira live nem aparece em `GET /calls`, mesmo dentro da categoria de lives ou escolhido no painel: o Discord joga lá quem fica parado.
+
 ### `interactionCreate`
 Roteia slash commands e botões. Todo comando de admin revalida o papel pelo `resolveRole`.
 
@@ -159,7 +161,7 @@ Botões de **link** não precisam de handler. Se for necessário botão interati
 
 | Cenário | Comportamento |
 |---|---|
-| Bot reinicia | Reconcilia: encerra salas LIVE sem ninguém no canal; recria cache de voz; não reenvia embeds já existentes (usa `announceMessageId`) |
+| Bot reinicia | Reconcilia: encerra salas LIVE sem ninguém no canal (e as que estavam abertas no canal AFK, com `CANCELED`); recria cache de voz; não reenvia embeds já existentes (usa `announceMessageId`) |
 | Mensagem do embed apagada | Reenvia na próxima atualização |
 | Rate limit | discord.js enfileira; atualizações de embed são agrupadas (debounce 15 s) |
 | Canal de avisos não configurado | `/reuniao` responde com erro e instrução para `/config canal-avisos` |

@@ -130,6 +130,11 @@ export class FakeGateway implements DiscordGateway {
   async getMemberPermissions(userId: string) {
     return this.permissions.get(userId) ?? { isOwner: false, isAdmin: false, isMod: false };
   }
+  /** Canal AFK do servidor. */
+  afkChannel: string | null = null;
+  async afkChannelId() {
+    return this.afkChannel;
+  }
   /** Simula o bot fora do servidor. */
   guildPresent = true;
   async guildAvailable() {

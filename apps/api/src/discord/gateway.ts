@@ -53,6 +53,11 @@ export interface DiscordGateway {
   getMemberPermissions(userId: string): Promise<MemberPermissions>;
   /** Cargos do membro no servidor. Lança se ele não for encontrado. */
   getMemberRoleIds(userId: string): Promise<string[]>;
+  /**
+   * Canal AFK do servidor (para onde o Discord manda quem fica parado). Nunca vira live nem
+   * aparece nas calls. `null` se não houver.
+   */
+  afkChannelId(): Promise<string | null>;
   /** O bot está conectado e dentro do servidor configurado? */
   guildAvailable(): Promise<boolean>;
   /** Todos os canais do servidor (voz, texto e categorias), para o painel escolher. */

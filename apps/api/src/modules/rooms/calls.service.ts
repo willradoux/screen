@@ -39,7 +39,7 @@ export function inDiscordOrder(channels: ChannelInfo[]): ChannelInfo[] {
 export class CallsService {
   constructor(
     private readonly deps: {
-      gateway: Pick<DiscordGateway, 'listChannels' | 'getMemberProfile'>;
+      gateway: Pick<DiscordGateway, 'listChannels' | 'getMemberProfile' | 'afkChannelId'>;
       settings: SettingsRepo;
       cache: Pick<VoiceCache, 'membersIn'>;
       rooms: Pick<RoomRepo, 'findOpenLiveByChannel'>;
@@ -52,9 +52,12 @@ export class CallsService {
     const s = await this.deps.settings.get(this.deps.guildId);
     if (!s.liveCategoryId && s.liveChannelIds.length === 0) return [];
     const channels = await this.deps.gateway.listChannels();
+    // O canal AFK nunca vira live, mesmo dentro da categoria de lives.
+    const afkChannelId = await this.deps.gateway.afkChannelId();
     const calls = inDiscordOrder(channels).filter(
       (c) =>
         c.kind === 'voice' &&
+        c.id !== afkChannelId &&
         (s.liveChannelIds.includes(c.id) || (s.liveCategoryId && c.parentId === s.liveCategoryId)),
     );
 

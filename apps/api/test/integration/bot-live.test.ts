@@ -283,6 +283,38 @@ describe('saída e encerramento', () => {
   });
 });
 
+describe('canal AFK do servidor', () => {
+  it('entrar no canal AFK (mesmo dentro da categoria) não abre live', async () => {
+    const b = buildBot();
+    b.configureLives();
+    b.gateway.afkChannel = VOICE_2;
+    await join(b, U1, VOICE_2);
+    expect(b.rooms.rooms.size).toBe(0);
+    expect(b.gateway.sent).toHaveLength(0);
+
+    // Os outros canais seguem normais.
+    await join(b, U2, VOICE_1);
+    expect(b.rooms.rooms.size).toBe(1);
+  });
+
+  it('ao iniciar: não cria live para o AFK ocupado e encerra a que já estava aberta nele', async () => {
+    const b = buildBot();
+    b.configureLives();
+    await join(b, U1, VOICE_2); // aberta antes de o AFK ser ignorado
+    b.gateway.afkChannel = VOICE_2;
+    b.gateway.voiceStates = [
+      { userId: U1, channelId: VOICE_2 },
+      { userId: U3, channelId: VOICE_2 },
+    ];
+    await b.live.reconcile();
+    await b.live.reconcile();
+
+    const rooms = [...b.rooms.rooms.values()];
+    expect(rooms).toHaveLength(1);
+    expect(rooms[0]).toMatchObject({ status: 'ENDED', endReason: 'CANCELED' });
+  });
+});
+
 describe('reconciliação ao iniciar', () => {
   it('encerra salas cujo canal ficou vazio enquanto o bot estava fora', async () => {
     const b = buildBot();
