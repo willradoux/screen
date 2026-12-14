@@ -6,6 +6,29 @@ Versionamento: [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [0.4.2] - 2026-12-14
+
+### Corrigido
+
+- Salas não parecem mais cheias, nem reuniões ficam sem encerrar, por causa de gente que já tinha
+  saído: o Screen confere quem ainda está conectado e tira quem ficou para trás.
+- O canal AFK do servidor não vira mais live nem aparece na lista de calls.
+- O total de pessoas na voz fica certo em canais com mais de 30 pessoas (antes parava nos avatares
+  que apareciam).
+- Os números do painel agora dizem o que contam: "na voz" é quem está no canal de voz do Discord e
+  "assistindo" é quem está dentro da sala no Screen. O limite da sala só aparece quando ela está
+  perto de lotar.
+- O guia de recursos e a LP mostram "Voltar para as salas" e "Abrir o Screen" para quem já está
+  logado, em vez de "Entrar".
+- O título do guia de recursos não fica mais colado no topo da página.
+- Ao reiniciar, o servidor não fica mais preso se o desligamento travar: encerra em até 10 s.
+
+### Alterado
+
+- Atualizações automáticas de dependências agrupam só as versões menores e correções; as
+  atualizações grandes vêm separadas.
+- As actions do CI e do deploy passam a rodar no Node 24.
+
 ## [0.4.1] - 2026-12-12
 
 ### Corrigido
@@ -155,7 +178,8 @@ Estado de `db3cb68` (publicado no GitHub).
 - Infra preparada para depois do lançamento (ainda não em uso): compose com Caddy, LP em
   container próprio e deploy pelo GitHub Actions com imagens no GHCR.
 
-[Não lançado]: https://github.com/willradoux/Screen/compare/v0.4.1...HEAD
+[Não lançado]: https://github.com/willradoux/Screen/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/willradoux/Screen/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/willradoux/Screen/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/willradoux/Screen/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/willradoux/Screen/compare/v0.3.0...v0.3.1
