@@ -29,8 +29,8 @@ describe('HomePage', () => {
 
     expect(await screen.findByText('Live - Live 1')).toBeInTheDocument();
     expect(screen.getAllByText('Ao vivo')).toHaveLength(2);
-    expect(screen.getByText(/1\/25 pessoa\b/)).toBeInTheDocument();
-    expect(screen.getByText(/4\/25 pessoas/)).toBeInTheDocument();
+    expect(screen.getByText(/1 assistindo/)).toBeInTheDocument();
+    expect(screen.getByText(/4 assistindo/)).toBeInTheDocument();
     const links = screen.getAllByRole('link', { name: 'Entrar' });
     expect(links.map((l) => l.getAttribute('href'))).toEqual([
       '/call/AAAAAAAAAAAAAAAAAAAAAA',
@@ -95,7 +95,7 @@ describe('HomePage + lobby da casca', () => {
     );
     expect(await screen.findByText('Live - Live 1')).toBeInTheDocument();
     const hero = screen.getByRole('region', { name: 'Agora no Acelera' });
-    expect(hero).toHaveTextContent('3 pessoas em call');
+    expect(hero).toHaveTextContent('3 pessoas na voz');
     expect(callsList).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Atualizar' }));
     expect(reloadLobby).toHaveBeenCalledTimes(1);
@@ -131,9 +131,9 @@ describe('HomePage + lobby da casca', () => {
       </LobbyContext.Provider>,
     );
     const hero = await screen.findByRole('region', { name: 'Agora no Acelera' });
-    expect(hero).toHaveTextContent('45 pessoas em call');
+    expect(hero).toHaveTextContent('45 pessoas na voz');
     const card = screen.getByTestId('call');
-    expect(card).toHaveTextContent('45 pessoas no canal de voz');
+    expect(card).toHaveTextContent('45 pessoas na voz');
     expect(within(card).getByText('+41')).toBeInTheDocument(); // 4 avatares + 41
   });
 
@@ -153,7 +153,7 @@ describe('HomePage + lobby da casca', () => {
     expect(await screen.findByText('Live - Live 1')).toBeInTheDocument();
     const hero = screen.getByRole('region', { name: 'Agora no Acelera' });
     expect(hero).toHaveTextContent('Carregando calls…');
-    expect(hero).not.toHaveTextContent(/em call/);
+    expect(hero).not.toHaveTextContent(/na voz/);
 
     rerender(lobby(true));
     expect(hero).toHaveTextContent('Não deu pra carregar as calls. Tentando de novo…');

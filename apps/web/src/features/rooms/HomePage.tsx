@@ -32,15 +32,19 @@ function RoomGrid({
 }) {
   return (
     <ul className="widget-grid stagger">
-      {rooms.map((room) => (
-        <li key={room.id} className="flex">
-          <RoomCard
-            room={room}
-            onChanged={onChanged}
-            members={calls?.find((c) => c.roomId === room.id)?.members}
-          />
-        </li>
-      ))}
+      {rooms.map((room) => {
+        const call = calls?.find((c) => c.roomId === room.id);
+        return (
+          <li key={room.id} className="flex">
+            <RoomCard
+              room={room}
+              onChanged={onChanged}
+              members={call?.members}
+              memberCount={call ? callSize(call) : undefined}
+            />
+          </li>
+        );
+      })}
     </ul>
   );
 }

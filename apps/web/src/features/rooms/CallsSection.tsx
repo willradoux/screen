@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { api } from '../../shared/lib/api';
 import { callSize } from '../../shared/lib/calls';
+import { formatInVoice } from '../../shared/lib/format';
 import type { CallInfo } from '../../shared/lib/types';
 import { useAsync } from '../../shared/lib/useAsync';
 import { EmptyState, Section } from '../../shared/ui/ui';
@@ -56,9 +57,7 @@ export function CallsSection({
                 <AvatarStack people={call.members} max={4} total={callSize(call)} />
               </div>
               <h3 className="sp-card-title">{call.name}</h3>
-              <p className="sp-card-sub">
-                {callSize(call)} {callSize(call) === 1 ? 'pessoa' : 'pessoas'} no canal de voz
-              </p>
+              <p className="sp-card-sub">{formatInVoice(callSize(call))}</p>
               <div className="sp-card-actions">
                 {call.roomId ? (
                   <Link to={roomPath(call.roomId)} className="btn btn-secondary btn-sm">

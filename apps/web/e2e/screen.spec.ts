@@ -61,7 +61,7 @@ test('salas: a live aberta aparece com quem está na call', async ({ page }) => 
   await expect(page.getByRole('heading', { level: 1, name: 'Salas' })).toBeVisible();
   const card = page.getByTestId('room-row').filter({ hasText: 'call-geral' });
   await expect(card).toBeVisible();
-  await expect(card).toContainText('com Will e Beto');
+  await expect(card).toContainText('Na voz: Will e Beto');
   await expectNoSideScroll(page);
 });
 

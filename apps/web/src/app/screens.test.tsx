@@ -64,7 +64,14 @@ describe('RoomCard (card de sala)', () => {
     const enter = screen.getByRole('link', { name: 'Entrar' });
     expect(enter).toHaveAttribute('href', `/call/${makeRoom().id}`);
     expect(enter).toHaveAccessibleDescription('Live - Codando');
-    expect(screen.getByText(/2\/25 pessoas/)).toBeInTheDocument();
+    // Quem assiste no Screen; longe de lotar, sem o limite.
+    expect(screen.getByText(/Live · 2 assistindo/)).toBeInTheDocument();
+    expect(screen.queryByText(/2\/25/)).not.toBeInTheDocument();
+  });
+
+  it('sala perto de lotar (≥ 80%): mostra o limite junto de quem assiste', () => {
+    inRoutes(<RoomCard room={makeRoom({ participantCount: 20, maxParticipants: 25 })} />);
+    expect(screen.getByText(/Live · 20\/25 assistindo/)).toBeInTheDocument();
   });
 
   it('reunião agendada: "Ver sala" e quando começa', () => {
@@ -73,15 +80,26 @@ describe('RoomCard (card de sala)', () => {
     expect(screen.getByText(/Começa em/)).toBeInTheDocument();
   });
 
-  it('live com gente na call: quem está e quantos, na capa e embaixo do nome', () => {
+  it('live com gente na voz do Discord: quantos na capa e quem embaixo do nome', () => {
     const members = ['Vinicius', 'Bárbara', 'Jacob', 'Lucas'].map((n, i) => ({
       userId: String(i),
       displayName: n,
       avatarUrl: null,
     }));
     inRoutes(<RoomCard room={makeRoom()} members={members} />);
-    expect(screen.getByText('4 pessoas na call')).toBeInTheDocument();
-    expect(screen.getByText(/com Vinicius, Bárbara e mais 2/)).toBeInTheDocument();
+    expect(screen.getByText('4 na voz')).toBeInTheDocument();
+    expect(screen.getByText('Na voz: Vinicius, Bárbara e mais 2')).toBeInTheDocument();
+  });
+
+  it('voz com mais gente que os avatares recebidos: capa e "mais N" contam pelo total real', () => {
+    const members = ['Ana', 'Caio', 'Duda'].map((n, i) => ({
+      userId: String(i),
+      displayName: n,
+      avatarUrl: null,
+    }));
+    inRoutes(<RoomCard room={makeRoom()} members={members} memberCount={45} />);
+    expect(screen.getByText('45 na voz')).toBeInTheDocument();
+    expect(screen.getByText('Na voz: Ana, Caio e mais 43')).toBeInTheDocument();
   });
 
   it('live em espera: o selo da capa diz "Em espera"', () => {

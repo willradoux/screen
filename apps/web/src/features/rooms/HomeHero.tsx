@@ -85,7 +85,7 @@ export function HomeHero({
             <Stat
               icon="group"
               value={String(inCall)}
-              label={inCall === 1 ? 'pessoa em call' : 'pessoas em call'}
+              label={inCall === 1 ? 'pessoa na voz' : 'pessoas na voz'}
             />
           )}
           <Stat

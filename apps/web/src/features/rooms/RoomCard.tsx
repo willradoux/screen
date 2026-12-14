@@ -4,7 +4,7 @@ import { useOptionalAuth } from '../auth/AuthProvider';
 import { api } from '../../shared/lib/api';
 import { describeError } from '../../shared/lib/errors';
 import { isAdmin } from '../../shared/lib/moderation-rules';
-import { formatDateTime } from '../../shared/lib/format';
+import { formatDateTime, formatWatching } from '../../shared/lib/format';
 import type { Room } from '../../shared/lib/types';
 import { Avatar, Badge } from '../../shared/ui/ui';
 import { usePersonTint } from '../../shared/lib/personColor';
@@ -34,11 +34,14 @@ export function RoomCard({
   room,
   onChanged,
   members,
+  memberCount,
 }: {
   room: Room;
   onChanged?: () => void;
   /** Quem está na call agora (lives), para mostrar na capa. */
   members?: Person[];
+  /** Total real de pessoas na voz (a lista `members` pode vir cortada). */
+  memberCount?: number;
 }) {
   const auth = useOptionalAuth();
   const canCancel = room.status === 'SCHEDULED' && !!auth?.user && isAdmin(auth.user.role);
@@ -77,20 +80,25 @@ export function RoomCard({
         : 'off';
 
   const open = room.status === 'OPEN';
-  const people = `${room.participantCount}/${room.maxParticipants} ${
-    room.participantCount === 1 ? 'pessoa' : 'pessoas'
-  }`;
+  // Duas contagens diferentes: quem está assistindo no Screen (contra o limite da sala) e quem
+  // está no canal de voz do Discord (os `members`, na capa). Agendada e vazia: nem fala.
+  const watching =
+    open || room.participantCount > 0
+      ? formatWatching(room.participantCount, room.maxParticipants)
+      : null;
   // Capa tingida com a cor da foto de quem está na call (ou uma cor fixa da sala).
   const host = members?.[0];
   const tint = usePersonTint(host ? (host.displayName ?? host.userId) : room.id, host?.avatarUrl);
-  const inCall = members?.length ?? 0;
   const names = (members ?? []).map((m) => m.displayName ?? 'alguém');
+  const inCall = Math.max(memberCount ?? 0, names.length);
+  const shown = names.slice(0, 2);
+  const rest = inCall - shown.length;
   const withWho =
-    names.length === 0
+    shown.length === 0
       ? null
-      : names.length <= 2
-        ? `com ${names.join(' e ')}`
-        : `com ${names.slice(0, 2).join(', ')} e mais ${names.length - 2}`;
+      : rest > 0
+        ? `Na voz: ${shown.join(', ')} e mais ${rest}`
+        : `Na voz: ${shown.join(' e ')}`;
 
   return (
     <article
@@ -117,8 +125,8 @@ export function RoomCard({
           </span>
         )}
         {inCall > 0 && (
-          <span className="sp-cover-chip">
-            {inCall} {inCall === 1 ? 'pessoa na call' : 'pessoas na call'}
+          <span className="sp-cover-chip" title="No canal de voz do Discord">
+            {inCall} na voz
           </span>
         )}
 
@@ -138,9 +146,10 @@ export function RoomCard({
         {room.title}
       </h3>
       <p className="sp-card-sub">
-        {room.type === 'LIVE' ? 'Live' : 'Reunião'} · {people}
-        {withWho && ` · ${withWho}`}
+        {room.type === 'LIVE' ? 'Live' : 'Reunião'}
+        {watching && ` · ${watching}`}
       </p>
+      {withWho && <p className="sp-card-sub">{withWho}</p>}
       {when && <p className="sp-card-sub">{when}</p>}
       {room.description && <p className="sp-card-desc">{room.description}</p>}
       {session && <p className="sp-card-note">{session}</p>}

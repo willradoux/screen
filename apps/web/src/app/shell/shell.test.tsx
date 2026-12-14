@@ -35,8 +35,8 @@ describe('ServerColumn (coluna do servidor Acelera DEV)', () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.getByText('2 pessoas em call agora')).toBeInTheDocument();
-    const live = screen.getByRole('link', { name: /call-geral: ao vivo, 2 pessoas/ });
+    expect(screen.getByText('2 pessoas na voz agora')).toBeInTheDocument();
+    const live = screen.getByRole('link', { name: /call-geral: ao vivo, 2 pessoas na voz/ });
     expect(live).toHaveAttribute('href', '/call/ROOM1');
     const list = screen.getByRole('list', { name: 'Na call-geral' });
     expect(within(list).getByText('Will')).toBeInTheDocument();
@@ -58,11 +58,11 @@ describe('ServerColumn (coluna do servidor Acelera DEV)', () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.getByText('43 pessoas em call agora')).toBeInTheDocument();
+    expect(screen.getByText('43 pessoas na voz agora')).toBeInTheDocument();
     expect(screen.getByText('+41')).toBeInTheDocument(); // 42 menos o 1 avatar que veio
   });
 
-  it('"Salas ativas" no topo: só calls com sala aberta, com quantos estão na sala e o link', () => {
+  it('"Salas ativas" no topo: só calls com sala aberta, com quantos assistem no Screen e o link', () => {
     render(
       <MemoryRouter>
         <ServerColumn
@@ -82,10 +82,10 @@ describe('ServerColumn (coluna do servidor Acelera DEV)', () => {
     );
     const block = screen.getByRole('list', { name: 'Salas ativas' });
     expect(screen.getByText('Salas ativas · 1')).toBeInTheDocument();
-    expect(within(block).getByText('3 na sala')).toBeInTheDocument();
+    expect(within(block).getByText('3 assistindo')).toBeInTheDocument();
     expect(within(block).queryByText('estudos')).not.toBeInTheDocument();
     expect(
-      within(block).getByRole('link', { name: /call-geral: 3 pessoas na sala/ }),
+      within(block).getByRole('link', { name: /call-geral: 3 assistindo no Screen/ }),
     ).toHaveAttribute('href', '/call/ROOM1');
     // A lista de voz embaixo continua completa, na ordem recebida (a da API = a do Discord).
     expect(screen.getByText('Calls de voz')).toBeInTheDocument();
@@ -113,7 +113,7 @@ describe('ServerColumn (coluna do servidor Acelera DEV)', () => {
     expect(screen.queryByText('P6')).not.toBeInTheDocument();
   });
 
-  it('lista as próximas reuniões e avisa quando ninguém está em call', () => {
+  it('lista as próximas reuniões e avisa quando ninguém está na voz', () => {
     render(
       <MemoryRouter>
         <ServerColumn
@@ -122,7 +122,7 @@ describe('ServerColumn (coluna do servidor Acelera DEV)', () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.getByText('Ninguém em call agora')).toBeInTheDocument();
+    expect(screen.getByText('Ninguém na voz agora')).toBeInTheDocument();
     expect(screen.queryByTestId('srv-skeleton')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Workshop/ })).toHaveAttribute('href', '/reunioes');
   });
@@ -147,7 +147,7 @@ describe('ServerColumn (coluna do servidor Acelera DEV)', () => {
 });
 
 describe('HomeHero (cabeçalho do início)', () => {
-  it('mostra quantos estão em call, as salas ao vivo e o atalho para entrar', () => {
+  it('mostra quantos estão na voz, as salas ao vivo e o atalho para entrar', () => {
     const rooms = [
       { id: 'R1', status: 'OPEN', title: 'Live - call-geral' },
       {
@@ -162,7 +162,7 @@ describe('HomeHero (cabeçalho do início)', () => {
         <HomeHero rooms={rooms} calls={[call({ members: [person('1', 'Will')] })]} />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/pessoa em call/)).toBeInTheDocument();
+    expect(screen.getByText(/pessoa na voz/)).toBeInTheDocument();
     expect(screen.getByText(/sala ao vivo/)).toBeInTheDocument();
     expect(screen.getByText('em 3 h')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Entrar em call-geral/ })).toHaveAttribute(

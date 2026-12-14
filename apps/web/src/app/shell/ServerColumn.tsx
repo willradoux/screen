@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { callSize } from '../../shared/lib/calls';
-import { formatDateTime } from '../../shared/lib/format';
+import { formatDateTime, formatInVoice, formatWatching } from '../../shared/lib/format';
 import { roomPath } from '../../shared/lib/paths';
 import type { CallInfo, Meeting } from '../../shared/lib/types';
 import { AceleraMark } from '../../shared/ui/AceleraMark';
@@ -30,7 +30,7 @@ function Channel({ call }: { call: CallInfo }) {
         <Link
           to={roomPath(call.roomId)}
           className="ch-row"
-          aria-label={`${call.name}: ao vivo, ${people} ${people === 1 ? 'pessoa' : 'pessoas'}. Entrar`}
+          aria-label={`${call.name}: ao vivo, ${formatInVoice(people)}. Entrar`}
         >
           {row}
         </Link>
@@ -38,9 +38,7 @@ function Channel({ call }: { call: CallInfo }) {
         <span
           className="ch-row"
           title={
-            people > 0
-              ? 'Gente na call do Discord'
-              : 'Entre nesta call no Discord para abrir a sala'
+            people > 0 ? 'Gente na voz do Discord' : 'Entre nesta call no Discord para abrir a sala'
           }
         >
           {row}
@@ -61,7 +59,7 @@ function Channel({ call }: { call: CallInfo }) {
   );
 }
 
-/** Uma sala do Screen aberta numa call: a onda, o nome e quantas pessoas estão dentro da sala. */
+/** Uma sala do Screen aberta numa call: a onda, o nome e quantos estão assistindo no Screen. */
 function ActiveRoom({ call, roomId }: { call: CallInfo; roomId: string }) {
   const inRoom = call.roomParticipants ?? 0;
   return (
@@ -69,13 +67,13 @@ function ActiveRoom({ call, roomId }: { call: CallInfo; roomId: string }) {
       <Link
         to={roomPath(roomId)}
         className="ch-row"
-        aria-label={`${call.name}: ${inRoom} ${inRoom === 1 ? 'pessoa' : 'pessoas'} na sala. Entrar`}
+        aria-label={`${call.name}: ${formatWatching(inRoom)} no Screen. Entrar`}
       >
         <Wave active={inRoom > 0} />
         <span className="ch-name">{call.name}</span>
         <span className="ch-room tabular">
           <span className="ch-room-dot" aria-hidden="true" />
-          {inRoom} na sala
+          {formatWatching(inRoom)}
         </span>
       </Link>
     </li>
@@ -110,8 +108,8 @@ export function ServerColumn({
               ? 'Não deu pra carregar as calls. Tentando de novo…'
               : 'Carregando…'
             : inCall > 0
-              ? `${inCall} ${inCall === 1 ? 'pessoa' : 'pessoas'} em call agora`
-              : 'Ninguém em call agora'}
+              ? `${formatInVoice(inCall)} agora`
+              : 'Ninguém na voz agora'}
         </p>
       </header>
 

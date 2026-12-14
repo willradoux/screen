@@ -4,7 +4,9 @@ import { describeError, errorCode, messageFor } from '../shared/lib/errors';
 import {
   formatDateTime,
   formatDuration,
+  formatInVoice,
   formatReminder,
+  formatWatching,
   initials,
   isoToLocalInput,
   localInputToIso,
@@ -87,6 +89,22 @@ describe('format', () => {
     expect(formatReminder(120)).toBe('2 h');
     expect(formatReminder(5)).toBe('5 min');
     expect(formatReminder(90)).toBe('90 min');
+  });
+
+  it('formatWatching: quem assiste no Screen; o limite só aparece perto de lotar', () => {
+    expect(formatWatching(0, 100)).toBe('0 assistindo');
+    expect(formatWatching(1, 100)).toBe('1 assistindo');
+    expect(formatWatching(79, 100)).toBe('79 assistindo');
+    expect(formatWatching(80, 100)).toBe('80/100 assistindo');
+    expect(formatWatching(100, 100)).toBe('100/100 assistindo');
+    expect(formatWatching(5)).toBe('5 assistindo');
+    expect(formatWatching(5, 0)).toBe('5 assistindo');
+  });
+
+  it('formatInVoice: gente no canal de voz do Discord, com singular e plural', () => {
+    expect(formatInVoice(0)).toBe('0 pessoas na voz');
+    expect(formatInVoice(1)).toBe('1 pessoa na voz');
+    expect(formatInVoice(11)).toBe('11 pessoas na voz');
   });
 
   it.each([

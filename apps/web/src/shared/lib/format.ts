@@ -78,3 +78,20 @@ export function initials(name: string): string {
   const last = parts.length > 1 ? (parts[parts.length - 1]![0] ?? '') : '';
   return (first + last).toUpperCase();
 }
+
+/** A partir de quanto da lotação (0–1) a contagem de quem assiste mostra também o limite. */
+export const NEAR_FULL = 0.8;
+
+/**
+ * Quem está assistindo no Screen (conectado na sala, não no canal de voz do Discord):
+ * "3 assistindo"; perto de lotar (≥ 80% do limite) mostra o limite junto, "82/100 assistindo".
+ */
+export function formatWatching(count: number, max?: number | null): string {
+  if (max && max > 0 && count >= max * NEAR_FULL) return `${count}/${max} assistindo`;
+  return `${count} assistindo`;
+}
+
+/** Gente no canal de voz do Discord: "1 pessoa na voz", "3 pessoas na voz". */
+export function formatInVoice(count: number): string {
+  return `${count} ${count === 1 ? 'pessoa' : 'pessoas'} na voz`;
+}
