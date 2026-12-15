@@ -3,15 +3,16 @@ import { useAuth } from './AuthProvider';
 import { Icon } from '../../shared/ui/Icon';
 import { Alert } from '../../shared/ui/ui';
 import { LogoMark } from '../../shared/ui/Wordmark';
-import { tintStyle } from '../../shared/lib/personColor';
 import { api } from '../../shared/lib/api';
 import { messageFor } from '../../shared/lib/errors';
 import { safeRedirect } from '../../shared/lib/format';
 import { isRoomPath } from '../../shared/lib/paths';
+import { useAsync } from '../../shared/lib/useAsync';
 
 /**
- * Login (design premium, tela 04): à esquerda uma call de mentira nas cores das pessoas; à
- * direita o logo, a frase e o único botão. A API termina
+ * Login (design premium, tela 04): à esquerda os números de agora da comunidade (quantas pessoas
+ * estão na voz e quantas lives estão abertas, de `GET /public/now`: só números, ninguém
+ * identificado); à direita o logo, a frase e o único botão. A API termina
  * o fluxo do Discord redirecionando para cá com `?error=<CODE>` quando algo dá errado
  * (docs/backend/autenticacao.md). Quem veio de um link de sala volta direto para ela.
  */
@@ -30,22 +31,8 @@ export function LoginPage() {
 
   return (
     <div className="login2">
-      {/* Uma call do Screen com o pessoal da comunidade: cada um na sua cor, o Marujo falando. */}
-      <div className="login2-art" aria-hidden="true">
-        <ul className="login2-grid">
-          {CALL.map((p) => (
-            <li key={p.name} style={tintStyle(p.tint)} data-speaking={p.speaking || undefined}>
-              <span className="login2-face">{p.name.slice(0, 1)}</span>
-              <span className="login2-name">
-                {p.speaking && <i className="login2-dot" />}
-                {p.name}
-              </span>
-              <span className="login2-mic" data-on={p.mic || undefined}>
-                <Icon name={p.mic ? 'mic' : 'mic_off'} size="1rem" />
-              </span>
-            </li>
-          ))}
-        </ul>
+      <div className="login2-art">
+        <NowPanel />
       </div>
 
       <main className="login2-side">
@@ -85,12 +72,42 @@ export function LoginPage() {
   );
 }
 
-/** Quem aparece na call do login: gente da comunidade Acelera DEV. */
-const CALL = [
-  { name: 'PC', tint: { hue: 112, sat: 0.22 }, mic: true, speaking: false },
-  { name: 'Marujo', tint: { hue: 280, sat: 0.32 }, mic: true, speaking: true },
-  { name: 'Scharp', tint: { hue: 14, sat: 0.24 }, mic: false, speaking: false },
-  { name: 'Flazo', tint: { hue: 218, sat: 0.45 }, mic: false, speaking: false },
-  { name: 'Will', tint: { hue: 190, sat: 0.55 }, mic: true, speaking: false },
-  { name: 'Duds', tint: { hue: 6, sat: 0.5 }, mic: false, speaking: false },
-];
+/** "N pessoas na voz agora" (zero: "Ninguém na voz agora"). */
+function inVoiceText(n: number): string {
+  if (n === 0) return 'Ninguém na voz agora';
+  return `${n} ${n === 1 ? 'pessoa' : 'pessoas'} na voz agora`;
+}
+
+/** "N salas ao vivo" (zero: "Nenhuma sala ao vivo"). */
+function liveRoomsText(n: number): string {
+  if (n === 0) return 'Nenhuma sala ao vivo';
+  return `${n} ${n === 1 ? 'sala' : 'salas'} ao vivo`;
+}
+
+/**
+ * O que está rolando agora no Discord, em números. Carregando: o painel aparece vazio e discreto.
+ * Se a consulta falhar (ou o bot ainda estiver iniciando), o painel some sem atrapalhar o login.
+ */
+function NowPanel() {
+  const { state } = useAsync(() => api.public.now());
+  if (state.status === 'error') return null;
+  if (state.status === 'ready' && !state.data.ready) return null;
+  const now = state.status === 'ready' ? state.data : null;
+  return (
+    <section
+      className="login2-now"
+      aria-label="Agora no Acelera DEV"
+      aria-busy={!now || undefined}
+      data-loading={!now || undefined}
+    >
+      <p className="login2-now-kicker">
+        <i className="login2-dot" />
+        Agora no Discord
+      </p>
+      <p className="login2-now-line">{now ? inVoiceText(now.inVoice) : '\u00a0'}</p>
+      <p className="login2-now-line login2-now-sub">
+        {now ? liveRoomsText(now.liveRooms) : '\u00a0'}
+      </p>
+    </section>
+  );
+}

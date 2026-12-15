@@ -155,6 +155,16 @@ export interface Recording {
   downloaded: boolean;
 }
 
+/** Números ao vivo da comunidade (`GET /public/now`, sem login). Só números, ninguém identificado. */
+export interface PublicNow {
+  /** Pessoas na voz das calls com live agora. */
+  inVoice: number;
+  /** Salas de live abertas. */
+  liveRooms: number;
+  /** `false` enquanto o bot do Discord inicia (aí os números vêm zerados). */
+  ready: boolean;
+}
+
 export interface CallInfo {
   id: string;
   name: string;

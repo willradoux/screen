@@ -1040,7 +1040,7 @@ body {
 }
 
 /* ---------------------------------------------------------------------------------------
- * Login: mosaico de pessoas à esquerda, frase e botão à direita (linha fina entre os dois).
+ * Login: números de agora à esquerda, frase e botão à direita (linha fina entre os dois).
  * ------------------------------------------------------------------------------------- */
 
 .login2 {
@@ -1057,38 +1057,40 @@ body {
   padding: 48px clamp(24px, 6vw, 110px);
 }
 
-.login2-grid {
+.login2-now {
   display: grid;
-  width: min(100%, 760px);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  width: min(100%, 560px);
+  gap: 14px;
+  border: 1px solid var(--v3-line);
+  border-radius: 20px;
+  padding: clamp(24px, 4vw, 44px);
+  transition: opacity 240ms var(--ease-out);
 }
 
-.login2-grid li {
-  position: relative;
-  display: grid;
-  aspect-ratio: 8 / 7;
-  place-items: center;
-  border-radius: 14px;
-  background:
-    radial-gradient(45% 50% at 50% 42%, rgb(255 255 255 / 0.14), transparent 70%),
-    linear-gradient(180deg, var(--tint-1), var(--tint-2));
+.login2-now[data-loading] {
+  opacity: 0.45;
 }
 
-.login2-grid li[data-speaking] {
-  box-shadow: inset 0 0 0 3px var(--brand-400);
+.login2-now-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--v3-text-3);
 }
 
-.login2-grid li > span {
-  height: 25%;
-  aspect-ratio: 1;
-  border-radius: 999px;
-  background: radial-gradient(
-    120% 120% at 30% 20%,
-    color-mix(in oklab, var(--tint-ring) 75%, #fff),
-    var(--tint-ring) 70%
-  );
-  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.35);
+.login2-now-line {
+  font-size: clamp(28px, 3.2vw, 44px);
+  font-weight: 450;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.login2-now-sub {
+  font-size: clamp(18px, 1.8vw, 24px);
+  color: var(--v3-text-2);
 }
 
 .login2-side {
@@ -1178,14 +1180,6 @@ body {
 
   .login2-art {
     padding: 28px 20px 0;
-  }
-
-  .login2-grid {
-    gap: 10px;
-  }
-
-  .login2-grid li {
-    border-radius: 16px;
   }
 
   .login2-side {
@@ -2751,65 +2745,12 @@ details[open] > .person-head .person-more {
   }
 }
 
-/* Login: as miniaturas da call têm a inicial, o nome em pílula e o microfone, como na sala. */
-.login2-grid li > span.login2-face {
-  display: grid;
-  height: 30%;
-  width: auto;
-  aspect-ratio: 1;
-  place-items: center;
-  font-size: clamp(16px, 2.2vw, 30px);
-  color: color-mix(in oklab, var(--tint-2) 55%, #000);
-}
-
-.login2-grid li > .login2-name,
-.login2-grid li > .login2-mic {
-  height: auto;
-  aspect-ratio: auto;
-  box-shadow: none;
-  position: absolute;
-  bottom: 10px;
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  background: rgb(10 10 12 / 0.62);
-  color: #fff;
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-}
-
-.login2-grid li > .login2-name {
-  left: 10px;
-  gap: 6px;
-  padding: 3px 10px;
-  font-size: 13px;
-}
-
-.login2-grid li > .login2-mic {
-  right: 10px;
-  padding: 4px;
-  color: var(--p-coral);
-}
-
-.login2-grid li > .login2-mic[data-on] {
-  color: #fff;
-}
-
+/* Login: o pontinho de "ao vivo" do painel de números. */
 .login2-dot {
   height: 6px;
   width: 6px;
   border-radius: 999px;
   background: var(--brand-400);
-}
-
-@media (max-width: 860px) {
-  .login2-grid li > .login2-name {
-    font-size: 11px;
-  }
-
-  .login2-grid li > .login2-mic {
-    display: none;
-  }
 }
 
 /* ---------------------------------------------------------------------------------------

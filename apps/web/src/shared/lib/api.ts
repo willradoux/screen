@@ -13,6 +13,7 @@ import type {
   Page,
   PanelUser,
   Participant,
+  PublicNow,
   Recording,
   RecordingMode,
   RaisedHand,
@@ -225,6 +226,11 @@ export const api = {
     remove: (id: string) => call<void>('DELETE', `/recordings/${enc(id)}`),
     /** Endereço do download (navegação com o cookie de sessão, não fetch). */
     downloadUrl: (id: string) => `${API_URL}/recordings/${enc(id)}/download`,
+  },
+
+  public: {
+    /** Quantas pessoas estão na voz e quantas lives estão abertas agora (sem login). */
+    now: () => data<PublicNow>('GET', '/public/now'),
   },
 
   calls: {

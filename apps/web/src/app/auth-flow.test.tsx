@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { render } from '@testing-library/react';
@@ -149,6 +149,67 @@ describe('LoginPage', () => {
     const link = await screen.findByRole('link', { name: /entrar com discord/i });
     expect(link.getAttribute('href')).toBe(
       'http://localhost:3000/api/v1/auth/discord?redirect=%2Fdashboard',
+    );
+  });
+
+  it('mostra os números reais de agora (pessoas na voz e lives abertas), sem nome de ninguém', async () => {
+    mockMe(apiError(401, 'UNAUTHENTICATED'));
+    vi.spyOn(api.public, 'now').mockResolvedValue({ inVoice: 7, liveRooms: 2, ready: true });
+    renderRoutes('/login');
+    const panel = await screen.findByRole('region', { name: 'Agora no Acelera DEV' });
+    expect(await within(panel).findByText('7 pessoas na voz agora')).toBeInTheDocument();
+    expect(within(panel).getByText('2 salas ao vivo')).toBeInTheDocument();
+    for (const name of ['PC', 'Marujo', 'Scharp', 'Flazo', 'Will', 'Duds']) {
+      expect(screen.queryByText(name)).not.toBeInTheDocument();
+    }
+  });
+
+  it('singular e zero: "1 pessoa", "1 sala"; ninguém na voz', async () => {
+    mockMe(apiError(401, 'UNAUTHENTICATED'));
+    const now = vi.spyOn(api.public, 'now');
+    now.mockResolvedValueOnce({ inVoice: 1, liveRooms: 1, ready: true });
+    const first = renderRoutes('/login');
+    expect(await screen.findByText('1 pessoa na voz agora')).toBeInTheDocument();
+    expect(screen.getByText('1 sala ao vivo')).toBeInTheDocument();
+    first.unmount();
+
+    now.mockResolvedValueOnce({ inVoice: 0, liveRooms: 0, ready: true });
+    renderRoutes('/login');
+    expect(await screen.findByText('Ninguém na voz agora')).toBeInTheDocument();
+    expect(screen.getByText('Nenhuma sala ao vivo')).toBeInTheDocument();
+  });
+
+  it('enquanto carrega o painel fica discreto; se a consulta falhar, ele some', async () => {
+    mockMe(apiError(401, 'UNAUTHENTICATED'));
+    let fail!: (e: unknown) => void;
+    vi.spyOn(api.public, 'now').mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    renderRoutes('/login');
+    const panel = await screen.findByRole('region', { name: 'Agora no Acelera DEV' });
+    expect(panel).toHaveAttribute('aria-busy', 'true');
+    fail(apiError(0, 'NETWORK_ERROR'));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('region', { name: 'Agora no Acelera DEV' }),
+      ).not.toBeInTheDocument(),
+    );
+    // O login continua funcionando.
+    expect(screen.getByRole('link', { name: /entrar com discord/i })).toBeInTheDocument();
+  });
+
+  it('bot do Discord ainda iniciando (ready:false): o painel não aparece', async () => {
+    mockMe(apiError(401, 'UNAUTHENTICATED'));
+    vi.spyOn(api.public, 'now').mockResolvedValue({ inVoice: 0, liveRooms: 0, ready: false });
+    renderRoutes('/login');
+    await screen.findByRole('link', { name: /entrar com discord/i });
+    await waitFor(() => expect(api.public.now).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('region', { name: 'Agora no Acelera DEV' }),
+      ).not.toBeInTheDocument(),
     );
   });
 
