@@ -94,7 +94,7 @@ const cameras = (n: number): Tile[] =>
 
 /** Live com a tela de alguém (que não liga a câmera) e mais `voices` pessoas só no áudio. */
 const screenAndVoices = (voices: number, cams = 0): Tile[] => [
-  person('s', 'Mauro', { screenPub: fakePub(1920, 1080, 330, 'Tela') }),
+  person('s', 'Gabi', { screenPub: fakePub(1920, 1080, 330, 'Tela') }),
   ...cameras(cams),
   ...Array.from({ length: voices - 1 }, (_, i) =>
     person(`v${i}`, NAMES[(i + cams) % NAMES.length]!, {
@@ -114,8 +114,8 @@ const SCENES: { id: string; label: string; make: () => Tile[] }[] = [
     id: 'screen',
     label: 'Tela + câmera em pé + sem câmera',
     make: () => [
-      person('v', 'Vinicius', { screenPub: fakePub(1920, 1080, 330, 'Tela') }),
-      person('b', 'Barbara', { cameraPub: fakePub(720, 1280, 200, 'Cam') }),
+      person('v', 'Hugo', { screenPub: fakePub(1920, 1080, 330, 'Tela') }),
+      person('b', 'Iris', { cameraPub: fakePub(720, 1280, 200, 'Cam') }),
       person('me', 'Você', { isLocal: true }),
     ],
   },

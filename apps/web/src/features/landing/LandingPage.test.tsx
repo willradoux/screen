@@ -69,8 +69,11 @@ describe('LandingPage (/sobre): a TV', () => {
     await openTv();
     await userEvent.click(screen.getByRole('button', { name: 'Próximo canal' }));
     expect(screen.getByRole('region', { name: 'Canal 2: Entra na call' })).toBeInTheDocument();
-    // A galera da comunidade na call de exemplo.
-    expect(screen.getByText('Flávio')).toBeInTheDocument();
+    // Call de exemplo sem ninguém de verdade: só rótulos genéricos.
+    expect(screen.getByText('Pessoa 8')).toBeInTheDocument();
+    for (const real of ['Willian', 'Flávio', 'Guilherme', 'Lucas', 'Marujo', 'Flazo']) {
+      expect(screen.queryByText(real)).not.toBeInTheDocument();
+    }
 
     await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
     expect(screen.getByRole('heading', { name: 'Tudo que a call precisa.' })).toBeInTheDocument();
