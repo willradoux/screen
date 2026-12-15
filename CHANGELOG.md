@@ -6,6 +6,14 @@ Versionamento: [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Alterado
+
+- A tela de login mostra quantas pessoas estão na voz e quantas salas estão ao vivo agora, no lugar
+  da call de exemplo. São só números: nenhum nome ou foto aparece para quem não entrou.
+- A apresentação (/sobre) não usa mais nomes de pessoas da comunidade nas cenas de exemplo.
+- Atualizações de dependências: Node 22.24 e nginx 1.31 nas imagens, eslint 10, livekit-client
+  2.26.3, livekit-server-sdk 2.20.2 e mongoose 9.13.4, entre outras.
+
 ## [0.4.2] - 2026-12-14
 
 ### Corrigido
