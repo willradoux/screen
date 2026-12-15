@@ -23,6 +23,7 @@ export function buildOpenApi(serverUrl = 'http://localhost:3000') {
     servers: [{ url: `${serverUrl}/api/v1` }],
     tags: [
       { name: 'Health', description: 'Saúde e prontidão do serviço' },
+      { name: 'Public', description: 'Números ao vivo para páginas públicas (sem login)' },
       { name: 'Auth', description: 'Login com Discord e sessão' },
       { name: 'Rooms', description: 'Salas de live e reuniões' },
       { name: 'LiveKit', description: 'Webhook do servidor de mídia' },
@@ -79,6 +80,40 @@ export function buildOpenApi(serverUrl = 'http://localhost:3000') {
         },
       },
 
+      '/public/now': {
+        get: {
+          tags: ['Public'],
+          summary: 'Números ao vivo da comunidade (sem login)',
+          description:
+            'Usado pela tela de login e pela LP. Só números agregados, nunca nome, avatar ou ID de ninguém. `inVoice` é o total de pessoas na voz das calls com live (sem o canal AFK); `liveRooms` é quantas salas de live estão abertas. Guardado em memória por 15 s. Com o bot do Discord ainda iniciando, vem tudo zerado com `ready: false`.',
+          operationId: 'getPublicNow',
+          responses: {
+            '200': {
+              description: 'Números de agora',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data'],
+                    properties: {
+                      data: {
+                        type: 'object',
+                        required: ['inVoice', 'liveRooms', 'ready'],
+                        properties: {
+                          inVoice: { type: 'integer', minimum: 0 },
+                          liveRooms: { type: 'integer', minimum: 0 },
+                          ready: { type: 'boolean' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            '429': errorResponse('RATE_LIMITED'),
+          },
+        },
+      },
       '/auth/discord': {
         get: {
           tags: ['Auth'],

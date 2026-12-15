@@ -23,6 +23,7 @@ import { RecordingService } from '../../src/modules/recordings/recordings.js';
 import { StatsService } from '../../src/modules/stats/stats.js';
 import { FakeFiles, MemoryRecordings } from './recordings-fakes.js';
 import { CallsService } from '../../src/modules/rooms/calls.service.js';
+import { PublicNowService } from '../../src/modules/public/public-now.service.js';
 import { MediaSessionService } from '../../src/modules/rooms/media-session.js';
 import { PresenceService } from '../../src/modules/rooms/presence.js';
 import type { RoomsApi } from '../../src/modules/rooms/rooms.routes.js';
@@ -294,6 +295,14 @@ export function buildRoomsApp(
     guildId: env.DISCORD_GUILD_ID,
   });
 
+  const calls = new CallsService({
+    gateway: bot.gateway,
+    settings: bot.settings,
+    cache: bot.cache,
+    rooms: bot.rooms,
+    participations,
+    guildId: env.DISCORD_GUILD_ID,
+  });
   const app = createApp(env, logger, {
     auth,
     rooms: roomsApi,
@@ -316,15 +325,15 @@ export function buildRoomsApp(
         },
         guildId: env.DISCORD_GUILD_ID,
       }),
-      calls: new CallsService({
-        gateway: bot.gateway,
-        settings: bot.settings,
-        cache: bot.cache,
-        rooms: bot.rooms,
-        participations,
-        guildId: env.DISCORD_GUILD_ID,
-      }),
+      calls,
     },
+    publicNow: new PublicNowService({
+      calls,
+      rooms: bot.rooms,
+      guildId: env.DISCORD_GUILD_ID,
+      ready: opts.discordReady ?? (() => true),
+      now: bot.clock.now,
+    }),
     meetings: { meetings: bot.meetings, participations, webUrl: WEB_URL },
     recordings: {
       recordings: new RecordingService({

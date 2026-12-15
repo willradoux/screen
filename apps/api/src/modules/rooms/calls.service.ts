@@ -54,18 +54,32 @@ export class CallsService {
     },
   ) {}
 
-  async list(): Promise<CallInfo[]> {
+  /** Canais de voz das lives, na ordem do Discord (sem o canal AFK). */
+  private async liveChannels(): Promise<ChannelInfo[]> {
     const s = await this.deps.settings.get(this.deps.guildId);
     if (!s.liveCategoryId && s.liveChannelIds.length === 0) return [];
     const channels = await this.deps.gateway.listChannels();
     // O canal AFK nunca vira live, mesmo dentro da categoria de lives.
     const afkChannelId = await this.deps.gateway.afkChannelId();
-    const calls = inDiscordOrder(channels).filter(
+    return inDiscordOrder(channels).filter(
       (c) =>
         c.kind === 'voice' &&
         c.id !== afkChannelId &&
         (s.liveChannelIds.includes(c.id) || (s.liveCategoryId && c.parentId === s.liveCategoryId)),
     );
+  }
+
+  /**
+   * Total de pessoas na voz das calls com live agora (a soma de `memberCount`). Só o número:
+   * não busca nome nem avatar de ninguém.
+   */
+  async countInVoice(): Promise<number> {
+    const calls = await this.liveChannels();
+    return calls.reduce((sum, c) => sum + this.deps.cache.membersIn(c.id).length, 0);
+  }
+
+  async list(): Promise<CallInfo[]> {
+    const calls = await this.liveChannels();
 
     return Promise.all(
       calls.map(async (c) => {

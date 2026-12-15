@@ -64,6 +64,22 @@ Especificação OpenAPI 3.1 e Swagger UI interativo (`/api/v1/docs`). O arquivo 
 
 ---
 
+## Público
+
+### `GET /public/now`
+Sem autenticação. Números ao vivo para a tela de login e a LP:
+```json
+{ "data": { "inVoice": 7, "liveRooms": 2, "ready": true } }
+```
+- `inVoice`: pessoas na voz das calls com live agora (mesma fonte do `GET /calls`, o total real, sem o canal AFK).
+- `liveRooms`: salas de live abertas (mesma regra do lobby).
+- Só números: nunca nome, avatar ou ID de ninguém (a página é pública).
+- Guardado em memória por 15 s (`Cache-Control: public, max-age=15`): visitas não batem no Discord.
+- Com o bot do Discord ainda iniciando: `{ "inVoice": 0, "liveRooms": 0, "ready": false }`.
+- Vale o rate limit global por IP.
+
+---
+
 ## Auth
 
 ### `GET /auth/discord`

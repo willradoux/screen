@@ -13,6 +13,8 @@ import { readCookie, SESSION_COOKIE, sessionLoader } from './modules/auth/auth.m
 import type { AuthService } from './modules/auth/auth.service.js';
 import { docsRoutes } from './modules/docs/docs.routes.js';
 import { meetingsRoutes, type MeetingsApi } from './modules/meetings/meetings.routes.js';
+import { publicRoutes } from './modules/public/public.routes.js';
+import type { PublicNowService } from './modules/public/public-now.service.js';
 import { moderationRoutes, type ModerationApi } from './modules/moderation/moderation.routes.js';
 import { roomsRoutes, WEBHOOK_PATH, type RoomsApi } from './modules/rooms/rooms.routes.js';
 import { adminRoutes, type AdminApi } from './modules/settings/settings.routes.js';
@@ -42,6 +44,8 @@ export interface AppDeps {
   meetings?: MeetingsApi;
   /** Gravação de reuniões (ADMIN). Exige `auth`. */
   recordings?: { recordings: RecordingService; now?: () => Date };
+  /** Números ao vivo para a tela de login e a LP (público, sem login). */
+  publicNow?: PublicNowService;
   /** Páginas do modo dev (Discord de mentira). Só existe com DEV_FAKE_DISCORD=true. */
   dev?: express.Router;
 }
@@ -136,6 +140,7 @@ export function createApp(env: Env, logger: Logger, deps: AppDeps = {}) {
   if (deps.auth) api.use(sessionLoader(deps.auth, env));
   api.use(healthRoutes(deps.readiness ?? {}));
   api.use(docsRoutes(env.PUBLIC_API_URL));
+  if (deps.publicNow) api.use(publicRoutes(deps.publicNow));
   if (deps.auth) api.use(authRoutes(deps.auth, env));
   if (deps.auth && deps.rooms) api.use(roomsRoutes(deps.rooms, deps.auth));
   if (deps.auth && deps.moderation) api.use(moderationRoutes(deps.moderation, deps.auth));
