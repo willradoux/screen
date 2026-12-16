@@ -41,7 +41,14 @@ env:
 
 jobs:
   meta:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # Só push no main do próprio repo: um PR de fork com uma branch chamada main também dispara o
+    # CI (pull_request) e não pode virar imagem nem ir para a VPS.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.m.outputs.sha }}
