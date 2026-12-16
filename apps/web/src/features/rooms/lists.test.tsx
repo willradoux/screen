@@ -704,6 +704,54 @@ describe('Stage (layout dos vídeos)', () => {
     }
   });
 
+  it('cartão "Só ouvindo": texto e testid seguem lá em todos os layouts', () => {
+    const crowd = Array.from({ length: 30 }, (_, i) =>
+      tile({ identity: `q${i}`, name: `Q${i}`, micOn: false }),
+    );
+    const cases = [
+      // mosaico só de câmeras
+      {
+        layout: 'mosaic' as const,
+        tiles: [tile({ identity: 'c', cameraPub: pub(), micOn: false })],
+      },
+      // split (tela + câmera)
+      {
+        layout: 'mosaic' as const,
+        tiles: [
+          tile({ identity: 'm', screenPub: pub(), micOn: false }),
+          tile({ identity: 'c', cameraPub: pub(), micOn: false }),
+        ],
+      },
+      // automático com destaque e faixa
+      {
+        layout: 'auto' as const,
+        tiles: [
+          tile({ identity: 'm', screenPub: pub(), micOn: false }),
+          tile({ identity: 'c', cameraPub: pub(), micOn: false }),
+        ],
+      },
+    ];
+    for (const c of cases) {
+      const { unmount } = render(<Stage layout={c.layout} tiles={[...c.tiles, ...crowd]} />);
+      const card = screen.getByTestId('audience-count');
+      expect(card).toHaveTextContent('Só ouvindo: 30 pessoas');
+      expect(card.querySelector('.stage-audience-label')).toHaveTextContent('Só ouvindo');
+      expect(card.querySelector('.stage-audience-count')).toHaveTextContent('30 pessoas');
+      unmount();
+    }
+    render(
+      <Stage
+        tiles={[
+          tile({ identity: 'c', cameraPub: pub(), micOn: false }),
+          ...Array.from({ length: 24 }, (_, i) =>
+            tile({ identity: `q${i}`, name: `Q${i}`, micOn: false }),
+          ),
+        ]}
+      />,
+    );
+    expect(screen.getByTestId('audience-count')).toHaveTextContent('Só ouvindo: 24 pessoas');
+  });
+
   it('zoom só na tela dos outros: quem compartilha não tem zoom na própria tela', () => {
     render(
       <Stage
