@@ -2719,34 +2719,87 @@ html[data-intro='play'] .page-enter {
   }
 }
 
-/* Mosaico com 3 ou mais: cada quadro preenche a célula (o vídeo é recortado), formando uma
-   grade uniforme, sem buracos e sem faixas pretas. Com 1 ou 2, o formato real da transmissão.
-   Os fixados (2 ou mais) seguem a mesma regra: todos do mesmo tamanho. */
-.stage-mosaic[data-dense] .stage-cell,
-.stage-split-main[data-dense] .stage-cell,
-.stage-pinned .stage-cell {
-  container-type: normal;
-  place-items: stretch;
+/*
+ * Grade de quadros 16:9 (mosaico com 3 ou mais, área grande do split com 3 ou mais e os
+ * fixados): todo quadro é 16:9, do maior tamanho que cabe, e a grade fica no meio do palco (a
+ * sobra vira borda). Antes cada célula esticava até preencher o palco e, num monitor largo, a
+ * câmera ficava 2,4:1 e era cortada em cima e embaixo ("achatada").
+ *
+ * Nada é medido no JS: a grade é um container e cada célula calcula a própria largura com cqw e
+ * cqh. As grades candidatas (--c1..--c8 colunas, --r1..--r8 linhas) vêm prontas do JS
+ * (slotGrid.ts, só pela contagem de quadros); o CSS fica com a que dá o maior quadro para o
+ * formato do palco naquele momento.
+ */
+:is(.stage-mosaic, .stage-split-main, .stage-pinned)[data-slots] {
+  container-type: size;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 8px;
 }
 
-.stage-mosaic[data-dense] .stage-tile,
-.stage-split-main[data-dense] .stage-tile,
-.stage-pinned .stage-tile {
+/* Tamanho do quadro numa grade de --cN colunas e --rN linhas (o que couber na largura e na
+   altura); de todas as candidatas, a maior. O flex põe quantos couberem por fileira. */
+[data-slots] > .stage-cell {
+  display: grid;
+  flex: none;
+  place-items: stretch;
+  aspect-ratio: 16 / 9;
+  /* Sem unidades de container: cabe na largura (pode sobrar altura). */
+  width: calc(100% / var(--cols, 2) - 8px);
+  width: calc(
+    max(
+        min(
+          (100cqw - (var(--c1) - 1) * 8px) / var(--c1),
+          (100cqh - (var(--r1) - 1) * 8px) / var(--r1) * 16 / 9
+        ),
+        min(
+          (100cqw - (var(--c2) - 1) * 8px) / var(--c2),
+          (100cqh - (var(--r2) - 1) * 8px) / var(--r2) * 16 / 9
+        ),
+        min(
+          (100cqw - (var(--c3) - 1) * 8px) / var(--c3),
+          (100cqh - (var(--r3) - 1) * 8px) / var(--r3) * 16 / 9
+        ),
+        min(
+          (100cqw - (var(--c4) - 1) * 8px) / var(--c4),
+          (100cqh - (var(--r4) - 1) * 8px) / var(--r4) * 16 / 9
+        ),
+        min(
+          (100cqw - (var(--c5) - 1) * 8px) / var(--c5),
+          (100cqh - (var(--r5) - 1) * 8px) / var(--r5) * 16 / 9
+        ),
+        min(
+          (100cqw - (var(--c6) - 1) * 8px) / var(--c6),
+          (100cqh - (var(--r6) - 1) * 8px) / var(--r6) * 16 / 9
+        ),
+        min(
+          (100cqw - (var(--c7) - 1) * 8px) / var(--c7),
+          (100cqh - (var(--r7) - 1) * 8px) / var(--r7) * 16 / 9
+        ),
+        min(
+          (100cqw - (var(--c8) - 1) * 8px) / var(--c8),
+          (100cqh - (var(--r8) - 1) * 8px) / var(--r8) * 16 / 9
+        )
+      ) -
+      1px
+  );
+}
+
+[data-slots] > .stage-cell > .stage-tile {
   aspect-ratio: auto;
   height: 100%;
   width: 100%;
   max-height: none;
 }
 
-.stage-mosaic[data-dense] .stage-tile video,
-.stage-split-main[data-dense] .stage-tile video,
-.stage-pinned .stage-tile video {
-  object-fit: cover;
-}
-
-.stage-mosaic[data-dense] .stage-tile-screen video,
-.stage-split-main[data-dense] .stage-tile-screen video,
-.stage-pinned .stage-tile-screen video {
+/* A tela compartilhada aparece inteira; a câmera de celular em pé também (com fundo), em vez de
+   virar uma faixa do rosto. A câmera deitada preenche o 16:9 (do jeito escolhido em "Como ver o
+   vídeo"). */
+[data-slots] .stage-tile-screen video,
+[data-slots] .stage-tile[data-portrait] video,
+.stage-side .stage-tile[data-portrait] video {
   object-fit: contain;
   background: #000;
 }
@@ -2762,6 +2815,8 @@ html[data-intro='play'] .page-enter {
   display: grid;
   height: calc(100cqh - 4px);
   grid-template-columns: minmax(0, 1fr) clamp(176px, 19cqw, 272px);
+  /* A linha tem a altura do palco (a área grande é um container e não cresce com o conteúdo). */
+  grid-template-rows: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -2886,11 +2941,16 @@ html[data-intro='play'] .page-enter {
     grid-auto-rows: auto;
   }
 
-  .stage-split-main > .stage-cell {
+  /* Grade de quadros 16:9 (3 ou mais) em pé: uma área com altura certa, embaixo vem a coluna. */
+  .stage-split-main[data-slots] {
+    height: 56cqh;
+  }
+
+  .stage-split-main:not([data-slots]) > .stage-cell {
     container-type: normal;
   }
 
-  .stage-split-main > .stage-cell > .stage-tile {
+  .stage-split-main:not([data-slots]) > .stage-cell > .stage-tile {
     width: min(100%, calc(56cqh * var(--ar, 1.7778)));
     max-height: 56cqh;
   }
