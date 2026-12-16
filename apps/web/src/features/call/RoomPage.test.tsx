@@ -516,6 +516,31 @@ describe('RoomPage: falhas ao entrar', () => {
     expect(screen.getByRole('button', { name: /tentar de novo/i })).toBeInTheDocument();
   });
 
+  // Regressão: em produção o ICE do LiveKit falhava e a pessoa ficava presa em "Não foi possível
+  // entrar na sala" com conexões penduradas.
+  it('falha ao conectar no LiveKit: mostra o erro, derruba a mídia e não fica nada "na sala"', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const createSocket = vi.fn(() => socket as unknown as Socket);
+    deps.createSocket = createSocket;
+    setup();
+    vi.spyOn(api.rooms, 'join').mockResolvedValue(joinResult());
+    lk.connect.mockRejectedValueOnce(new Error('ICE failed'));
+    await userEvent.click(await screen.findByRole('button', { name: /entrar na sala/i }));
+
+    expect(await screen.findByText('Não foi possível entrar na sala')).toBeInTheDocument();
+    expect(screen.getByText(/Não foi possível conectar à sala de vídeo/i)).toBeInTheDocument();
+    expect(warn).toHaveBeenCalledWith('[screen] lk.connect falhou', expect.any(String));
+    // Teardown: a conexão de mídia que falhou é derrubada e o socket nem chega a abrir.
+    expect(lk.disconnect).toHaveBeenCalled();
+    expect(createSocket).not.toHaveBeenCalled();
+    expect(socket.emitted).toEqual([]);
+    // Nada de "na sala": sem controles da call, sem áudio liberado, sem sala exposta pro lab.
+    expect(screen.queryByRole('toolbar', { name: /controles da sala/i })).not.toBeInTheDocument();
+    expect(lk.startAudio).not.toHaveBeenCalled();
+    expect((window as unknown as { __screenRoom?: unknown }).__screenRoom).not.toBe(lk);
+    warn.mockRestore();
+  });
+
   it('falha ao conectar no LiveKit: desfaz tudo e mostra erro; tentar de novo volta ao começo', async () => {
     setup();
     vi.spyOn(api.rooms, 'join').mockResolvedValue(joinResult());
