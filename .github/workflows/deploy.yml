@@ -1,12 +1,14 @@
 name: Deploy
 
-# Depois que o CI passa no main: monta as imagens da api e do web, guarda no GHCR
-# (ghcr.io/willradoux/screen-{api,web}:sha-<7>) e pede o deploy na VPS por SSH.
+# Depois que o CI passa no main: vê o que mudou desde o último deploy que deu certo, monta só
+# as imagens dos serviços que mudaram, guarda no GHCR (ghcr.io/willradoux/screen-{api,web}:sha-<7>)
+# e pede o deploy na VPS por SSH só desses serviços ("deploy screen <tag> web"). Mudou só o
+# site: a api nem reinicia (ninguém perde o chat da call). Só docs: não faz deploy.
 #
 # Na VPS, o script `deploy` (repo willradoux/devops) baixa as imagens, sobe com
 # `docker compose up --wait`, espera os healthchecks e, se algo falhar, volta
 # sozinho para a versão anterior. O resultado chega no #logs do Discord.
-# A chave SSH só consegue rodar "deploy <projeto> <tag>" (command= no authorized_keys).
+# A chave SSH só consegue rodar "deploy <projeto> <tag> [serviços...]" (command= no authorized_keys).
 #
 # Secrets (Settings > Secrets and variables > Actions):
 #   VPS_HOST, VPS_SSH_KEY, VPS_KNOWN_HOSTS   acesso restrito ao deploy
@@ -21,7 +23,7 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [main]
-  # Botão "Run workflow": monta e sobe o commit atual do main.
+  # Botão "Run workflow": monta e sobe o commit atual do main (sempre api e web).
   workflow_dispatch:
 
 concurrency:
@@ -46,6 +48,8 @@ jobs:
       tag: ${{ steps.m.outputs.tag }}
       title: ${{ steps.m.outputs.title }}
       author: ${{ steps.m.outputs.author }}
+      services: ${{ steps.c.outputs.services }}
+      matrix: ${{ steps.c.outputs.matrix }}
     steps:
       # Commit e autor vão como labels da imagem; o deploy na VPS lê e mostra no Discord.
       - id: m
@@ -62,18 +66,64 @@ jobs:
           echo "title=$title" >> "$GITHUB_OUTPUT"
           echo "author=$author" >> "$GITHUB_OUTPUT"
 
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.m.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Quais serviços mudaram desde o último deploy que deu certo. Na dúvida (workflow, lockfile,
+      # pacotes compartilhados, primeiro deploy, botão manual), vão os dois.
+      - id: c
+        env:
+          SHA: ${{ steps.m.outputs.sha }}
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          base=""
+          if [ "$EVENT" != "workflow_dispatch" ]; then
+            base=$(gh run list -R "$REPO" --workflow deploy.yml --branch main --status success \
+              --limit 1 --json headSha -q '.[0].headSha' 2>/dev/null || true)
+            [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null || base=""
+          fi
+          if [ -z "$base" ]; then
+            echo "sem deploy anterior conhecido (ou botão manual): api e web"
+            services="api web"
+          else
+            files=$(git diff --name-only "$base" "$SHA")
+            printf 'mudou desde %s:\n%s\n' "${base:0:7}" "$files"
+            has() { printf '%s\n' "$files" | grep -Eq "$1"; }
+            api=0; web=0
+            # Comum aos dois: dependências, pacotes compartilhados, config de build e este workflow.
+            if has '^(package(-lock)?\.json|packages/|tsconfig\.base\.json|\.dockerignore|\.github/workflows/deploy\.yml)'; then
+              api=1; web=1
+            fi
+            # Cada Dockerfile copia o package.json do outro app (workspaces do npm).
+            has '^apps/api/' && api=1
+            has '^apps/web/package\.json' && api=1
+            has '^apps/web/' && web=1
+            has '^apps/api/package\.json' && web=1
+            services=""
+            [ "$api" = 1 ] && services="api"
+            [ "$web" = 1 ] && services="${services:+$services }web"
+          fi
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+          items=""
+          for svc in $services; do
+            items="${items:+$items,}{\"name\":\"$svc\",\"dockerfile\":\"apps/$svc/Dockerfile\"}"
+          done
+          echo "matrix={\"include\":[$items]}" >> "$GITHUB_OUTPUT"
+          echo "### serviços no deploy: ${services:-nenhum (só docs/testes)}" >> "$GITHUB_STEP_SUMMARY"
+
   build:
     needs: meta
+    if: needs.meta.outputs.services != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: true
-      matrix:
-        include:
-          - name: api
-            dockerfile: apps/api/Dockerfile
-          - name: web
-            dockerfile: apps/web/Dockerfile
+      matrix: ${{ fromJSON(needs.meta.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -109,6 +159,7 @@ jobs:
 
   deploy:
     needs: [meta, build]
+    if: needs.meta.outputs.services != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -129,12 +180,13 @@ jobs:
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           TAG: ${{ needs.meta.outputs.tag }}
+          SERVICES: ${{ needs.meta.outputs.services }}
         run: |
           code=0
           ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
             -o ConnectTimeout=20 -o ServerAliveInterval=15 \
-            "deploy@$VPS_HOST" "deploy screen $TAG" || code=$?
+            "deploy@$VPS_HOST" "deploy screen $TAG $SERVICES" || code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           case "$code" in
             0) msg="ok" ;;
@@ -146,7 +198,7 @@ jobs:
             255) msg="falha de SSH (host, chave ou known_hosts)" ;;
             *) msg="código inesperado" ;;
           esac
-          echo "### deploy screen $TAG: saída $code ($msg)" >> "$GITHUB_STEP_SUMMARY"
+          echo "### deploy screen $TAG $SERVICES: saída $code ($msg)" >> "$GITHUB_STEP_SUMMARY"
           [ "$code" -eq 0 ] || { echo "::error::deploy saiu $code: $msg"; exit 1; }
 
       - name: Apagar chave SSH
