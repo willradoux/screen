@@ -585,6 +585,125 @@ describe('Stage (layout dos vídeos)', () => {
     expect(document.querySelector('.stage-mosaic')).toBeInTheDocument();
   });
 
+  it('mosaico com câmeras e gente só no áudio (sem tela): câmeras grandes, áudio compacto ao lado', () => {
+    render(
+      <Stage
+        layout="mosaic"
+        tiles={[
+          tile({ identity: 'a', name: 'Ana' }),
+          tile({ identity: 'b', name: 'Beto', cameraPub: pub() }),
+          tile({ identity: 'c', name: 'Caio' }),
+          tile({ identity: 'd', name: 'Duda', cameraPub: pub() }),
+        ]}
+      />,
+    );
+    const root = document.querySelector('[data-layout="mosaic"]')!;
+    expect(root).toHaveAttribute('data-split');
+    const main = root.querySelector('.stage-split-main')!;
+    expect(
+      within(main as HTMLElement)
+        .getAllByTestId('tile')
+        .map((t) => t.getAttribute('data-voice-id')),
+    ).toEqual(['b', 'd']);
+    const side = within(screen.getByRole('group', { name: 'Pessoas na chamada' })).getAllByTestId(
+      'tile',
+    );
+    expect(side.map((t) => t.getAttribute('data-voice-id'))).toEqual(['a', 'c']);
+    side.forEach((t) => expect(t).toHaveAttribute('data-compact'));
+  });
+
+  it('automático sem nada fixado e sem vídeo, com muita gente: continua mosaico de avatares', () => {
+    render(
+      <Stage
+        layout="auto"
+        tiles={Array.from({ length: 12 }, (_, i) =>
+          tile({ identity: `v${i}`, name: `V${i}`, isSpeaking: i === 3 }),
+        )}
+      />,
+    );
+    const root = document.querySelector('[data-layout="mosaic"]')!;
+    expect(root).toHaveClass('stage-mosaic');
+    expect(root).not.toHaveAttribute('data-split');
+    expect(document.querySelector('.stage-focus')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('tile')).toHaveLength(12);
+    // Nenhum quadro compacto: sem vídeo no palco, todo mundo é avatar do mesmo tamanho.
+    expect(document.querySelector('[data-compact]')).not.toBeInTheDocument();
+  });
+
+  // Regressão: a grade media o próprio palco (ResizeObserver) e piscava trocando de layout.
+  it('o layout não depende de medir o palco: mudanças de tamanho não mexem na grade', () => {
+    const observers: { cb: ResizeObserverCallback; targets: Element[] }[] = [];
+    const Original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      private entry: { cb: ResizeObserverCallback; targets: Element[] };
+      constructor(cb: ResizeObserverCallback) {
+        this.entry = { cb, targets: [] };
+        observers.push(this.entry);
+      }
+      observe(el: Element) {
+        this.entry.targets.push(el);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      const tiles = [
+        tile({ identity: 'm', name: 'Mauro', screenPub: pub() }),
+        tile({ identity: 'c', name: 'Caio', cameraPub: pub() }),
+        ...Array.from({ length: 18 }, (_, i) => tile({ identity: `p${i}`, name: `P${i}` })),
+      ];
+      const { rerender } = render(<Stage layout="mosaic" tiles={tiles} />);
+      const shape = () => {
+        const root = document.querySelector('[data-layout]')!;
+        return {
+          layout: root.getAttribute('data-layout'),
+          split: root.hasAttribute('data-split'),
+          sideMany: root.hasAttribute('data-side-many'),
+          className: root.className,
+          main: [...root.querySelectorAll('.stage-split-main > .stage-cell')].map(
+            (c) => c.textContent,
+          ),
+          side: [...root.querySelectorAll('.stage-side [data-voice-id]')].map((t) =>
+            t.getAttribute('data-voice-id'),
+          ),
+        };
+      };
+      const before = shape();
+      expect(before.split).toBe(true);
+      // A tela na área grande; na coluna, a câmera do Caio, o Mauro e as 18 pessoas.
+      expect(before.main).toHaveLength(1);
+      expect(before.main[0]).toContain('Tela de Mauro');
+      expect(before.side).toHaveLength(20);
+
+      // Nada do palco (raiz, área grande, coluna, células) é observado.
+      const watched = observers.flatMap((o) => o.targets);
+      expect(watched.some((el) => /\bstage-/.test(el.className))).toBe(false);
+
+      // Mesmo que algum observador dispare com tamanhos malucos, e o palco seja redesenhado
+      // várias vezes, a estrutura continua a mesma (nada de piscar).
+      for (const size of [10, 4000, 320]) {
+        act(() =>
+          observers.forEach((o) =>
+            o.cb(
+              o.targets.map(
+                (target) =>
+                  ({
+                    target,
+                    contentRect: { width: size, height: size },
+                  }) as unknown as ResizeObserverEntry,
+              ),
+              {} as ResizeObserver,
+            ),
+          ),
+        );
+        rerender(<Stage layout="mosaic" tiles={[...tiles]} />);
+        expect(shape()).toEqual(before);
+      }
+    } finally {
+      globalThis.ResizeObserver = Original;
+    }
+  });
+
   it('zoom só na tela dos outros: quem compartilha não tem zoom na própria tela', () => {
     render(
       <Stage
