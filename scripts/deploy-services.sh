@@ -15,8 +15,9 @@ has() { grep -Eq "$1" <<<"$files"; }
 
 api=0
 web=0
-# Comum aos dois: dependências, pacotes compartilhados, config de build e o workflow de deploy.
-if has '^(package(-lock)?\.json|packages/|tsconfig\.base\.json|\.dockerignore|\.github/workflows/deploy\.yml)'; then
+# Comum aos dois: dependências, pacotes compartilhados e config de build.
+# O deploy.yml sozinho não sobe nada: mudar o pipeline não é motivo pra reiniciar a api.
+if has '^(package(-lock)?\.json|packages/|tsconfig\.base\.json|\.dockerignore)'; then
   api=1
   web=1
 fi
