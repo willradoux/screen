@@ -13,6 +13,7 @@ import { effectiveVolume, useAudioPrefs, type AudioSource } from './lib/audioPre
 import { cameraQualityFor, screenQualityFor } from './lib/bigRoom';
 import { POSITION_CLASS, aspectRatioNumber, useVideoPrefs } from './lib/videoPrefs';
 import { hasVideo, planStage, type StageLayout } from './lib/stagePlan';
+import { slotVars } from './lib/slotGrid';
 import { ROLE_LABEL } from '../../shared/lib/moderation-rules';
 import { screenSharers, type Tile } from './useParticipants';
 import { ZoomPan } from './ZoomPan';
@@ -303,6 +304,8 @@ export function PersonTile({
       data-voice-id={tile.identity}
       data-size={size}
       data-compact={compact || undefined}
+      // Câmera de celular em pé: nos quadros 16:9 ela aparece inteira (não vira uma faixa).
+      data-portrait={(Boolean(tile.cameraPub) && natural !== null && natural < 1) || undefined}
       style={{ ...fitStyle(ratio), ...tint }}
       className={`stage-tile ${tile.cameraPub ? '' : 'stage-tile-empty'} ${
         tile.isSpeaking ? 'speaking-glow' : ''
@@ -818,10 +821,12 @@ export function Stage({
           <div
             className="stage-pinned"
             data-testid="pinned-grid"
+            data-slots=""
             style={
               {
                 '--cols': columnsFor(mains.length),
                 '--cols-sm': mains.length <= 2 ? 1 : 2,
+                ...slotVars(mains.length),
               } as React.CSSProperties
             }
           >
@@ -866,10 +871,12 @@ export function Stage({
         <div
           className="stage-split-main"
           data-dense={mains.length >= 3 || undefined}
+          data-slots={mains.length >= 3 ? '' : undefined}
           style={
             {
               '--cols': columnsFor(mains.length),
               '--cols-sm': mains.length <= 2 ? 1 : 2,
+              ...(mains.length >= 3 ? slotVars(mains.length) : {}),
             } as React.CSSProperties
           }
         >
@@ -901,15 +908,20 @@ export function Stage({
   }
 
   const cols = columnsFor(all.length);
+  // O cartão "Só ouvindo" ocupa um quadro da grade também.
+  const cells = all.length + (audience ? 1 : 0);
+  const dense = all.length >= 3;
   return (
     <div
       className="stage-mosaic"
       data-layout="mosaic"
-      data-dense={all.length >= 3 || undefined}
+      data-dense={dense || undefined}
+      data-slots={dense ? '' : undefined}
       style={
         {
           '--cols': cols,
           '--cols-sm': all.length <= 2 ? 1 : 2,
+          ...(dense ? slotVars(cells) : {}),
         } as React.CSSProperties
       }
     >

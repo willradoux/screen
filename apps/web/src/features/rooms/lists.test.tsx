@@ -839,4 +839,65 @@ describe('Stage (layout dos vídeos)', () => {
     unmount();
     expect(vi.mocked(camera.track!.detach)).toHaveBeenCalled();
   });
+
+  describe('quadros 16:9 (sem medir o palco)', () => {
+    const cams = (n: number) =>
+      Array.from({ length: n }, (_, i) =>
+        tile({ identity: `c${i}`, name: `Pessoa ${i}`, cameraPub: pub() }),
+      );
+    const slots = (el: Element | null) => {
+      const style = (el as HTMLElement).style;
+      return Array.from({ length: 8 }, (_, i): [number, number] => [
+        Number(style.getPropertyValue(`--c${i + 1}`)),
+        Number(style.getPropertyValue(`--r${i + 1}`)),
+      ]);
+    };
+
+    it('mosaico com 3 ou mais: grade de quadros com as candidatas da contagem', () => {
+      const { rerender } = render(<Stage tiles={cams(4)} layout="mosaic" />);
+      const grid = document.querySelector('[data-layout="mosaic"]')!;
+      expect(grid).toHaveAttribute('data-slots');
+      const four = slots(grid);
+      // Candidatas válidas: linhas suficientes para as colunas; inclui 2x2 e 4x1.
+      for (const [c, r] of four) expect(r).toBe(Math.ceil(4 / c));
+      expect(four).toContainEqual([2, 2]);
+      expect(four).toContainEqual([4, 1]);
+      // Re-render com a mesma gente: nada muda (o tamanho da tela não entra na conta).
+      rerender(<Stage tiles={cams(4)} layout="mosaic" />);
+      expect(slots(document.querySelector('[data-layout="mosaic"]'))).toEqual(four);
+      // Com 2, cada um no formato real da transmissão (sem a grade de quadros).
+      rerender(<Stage tiles={cams(2)} layout="mosaic" />);
+      expect(document.querySelector('[data-layout="mosaic"]')).not.toHaveAttribute('data-slots');
+    });
+
+    it('o cartão "Só ouvindo" conta como um quadro da grade', () => {
+      const listeners = Array.from({ length: 25 }, (_, i) =>
+        tile({ identity: `q${i}`, name: `Q${i}`, micOn: false }),
+      );
+      render(<Stage tiles={[...cams(3), ...listeners]} layout="mosaic" />);
+      const grid = document.querySelector('[data-layout="mosaic"]')!;
+      expect(screen.getByTestId('audience-count')).toBeInTheDocument();
+      expect(grid.querySelector(':scope > .stage-audience-cell')).toBeInTheDocument();
+      for (const [c, r] of slots(grid)) expect(r).toBe(Math.ceil(4 / c));
+    });
+
+    it('área grande do split e fixados também usam a grade de quadros', () => {
+      const { unmount } = render(
+        <Stage tiles={[...cams(3), tile({ identity: 'v', name: 'Voz' })]} layout="mosaic" />,
+      );
+      expect(document.querySelector('.stage-split-main')).toHaveAttribute('data-slots');
+      unmount();
+      render(
+        <Stage
+          tiles={[tile({ identity: 's', name: 'Sara', screenPub: pub() }), ...cams(3)]}
+          pinnedIds={['s', 'cam:c0', 'cam:c1', 'cam:c2']}
+          onPinnedChange={vi.fn()}
+        />,
+      );
+      const grid = screen.getByTestId('pinned-grid');
+      expect(grid).toHaveAttribute('data-slots');
+      expect(grid.querySelectorAll(':scope > .stage-cell')).toHaveLength(4);
+      expect(slots(grid)).toContainEqual([2, 2]);
+    });
+  });
 });

@@ -105,7 +105,7 @@ const screenAndVoices = (voices: number, cams = 0): Tile[] => [
 ];
 
 const SCENES: { id: string; label: string; make: () => Tile[] }[] = [
-  ...[1, 2, 3, 4, 6, 9, 12].map((n) => ({
+  ...[1, 2, 3, 4, 6, 9, 12, 16, 25].map((n) => ({
     id: `cams${n}`,
     label: `${n} ${n === 1 ? 'câmera' : 'câmeras'}`,
     make: () => cameras(n),
@@ -118,6 +118,21 @@ const SCENES: { id: string; label: string; make: () => Tile[] }[] = [
       person('b', 'Iris', { cameraPub: fakePub(720, 1280, 200, 'Cam') }),
       person('me', 'Você', { isLocal: true }),
     ],
+  },
+  {
+    // 1 tela + 3 câmeras: com ?pin=all vira a grade 2x2 dos fixados (a do bug das câmeras
+    // achatadas num monitor largo).
+    id: 'screen-cams3',
+    label: 'Tela + 3 câmeras',
+    make: () => [
+      person('s', 'Gabi', { screenPub: fakePub(1920, 1080, 330, 'Tela') }),
+      ...cameras(3),
+    ],
+  },
+  {
+    id: 'cams-portrait',
+    label: '4 câmeras (uma em pé)',
+    make: () => [...cameras(3), person('p', 'Lia', { cameraPub: fakePub(720, 1280, 200, 'Cam') })],
   },
   {
     id: 'two',
@@ -236,6 +251,15 @@ function StageLab() {
     return () => window.clearInterval(id);
   }, [scene]);
   const tiles = scene.startsWith('churn') ? all.slice(0, count) : all;
+  // ?pin=all fixa todas as telas e câmeras (a grade dos fixados).
+  const pins =
+    query.get('pin') === 'all'
+      ? tiles.flatMap((t) => [
+          ...(t.screenPub ? [t.identity] : []),
+          ...(t.cameraPub ? [`cam:${t.identity}`] : []),
+        ])
+      : undefined;
+  const pinProps = pins ? { pinnedIds: pins, onPinnedChange: () => undefined } : {};
   const room = query.has('room');
   const [idle, setIdle] = useState(false);
   useEffect(() => {
@@ -295,7 +319,7 @@ function StageLab() {
           <div className="call-main h-full">
             <section aria-label="Chamada" className="call-screen" data-testid="lab-screen">
               <div className="min-w-0 space-y-3 pt-1">
-                <Stage tiles={tiles} layout={layout} lectureMode={lecture} />
+                <Stage tiles={tiles} layout={layout} lectureMode={lecture} {...pinProps} />
               </div>
             </section>
           </div>
@@ -306,7 +330,7 @@ function StageLab() {
           data-testid="lab-screen"
           style={frame.w ? { width: frame.w, height: frame.h, flex: 'none' } : { width: '100%' }}
         >
-          <Stage tiles={tiles} layout={layout} lectureMode={lecture} />
+          <Stage tiles={tiles} layout={layout} lectureMode={lecture} {...pinProps} />
         </div>
       )}
     </div>
