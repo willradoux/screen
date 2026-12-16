@@ -100,20 +100,8 @@ jobs:
           else
             files=$(git diff --name-only "$base" "$SHA")
             printf 'mudou desde %s:\n%s\n' "${base:0:7}" "$files"
-            has() { printf '%s\n' "$files" | grep -Eq "$1"; }
-            api=0; web=0
-            # Comum aos dois: dependências, pacotes compartilhados, config de build e este workflow.
-            if has '^(package(-lock)?\.json|packages/|tsconfig\.base\.json|\.dockerignore|\.github/workflows/deploy\.yml)'; then
-              api=1; web=1
-            fi
-            # Cada Dockerfile copia o package.json do outro app (workspaces do npm).
-            has '^apps/api/' && api=1
-            has '^apps/web/package\.json' && api=1
-            has '^apps/web/' && web=1
-            has '^apps/api/package\.json' && web=1
-            services=""
-            [ "$api" = 1 ] && services="api"
-            [ "$web" = 1 ] && services="${services:+$services }web"
+            # Regras arquivo -> serviço no script (testado no CI: scripts/deploy-services.test.sh).
+            services=$(printf '%s\n' "$files" | bash scripts/deploy-services.sh)
           fi
           echo "services=$services" >> "$GITHUB_OUTPUT"
           items=""

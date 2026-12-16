@@ -24,6 +24,8 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm run format:check
+      # Regras de quais serviços sobem no deploy (scripts/deploy-services.sh).
+      - run: bash scripts/deploy-services.test.sh
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
