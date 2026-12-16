@@ -14,6 +14,14 @@ Versionamento: [SemVer](https://semver.org/lang/pt-BR/).
 - Atualizações de dependências: Node 22.24 e nginx 1.31 nas imagens, eslint 10, livekit-client
   2.26.3, livekit-server-sdk 2.20.2 e mongoose 9.13.4, entre outras.
 
+### Corrigido
+
+- As câmeras não ficam mais achatadas no mosaico, na área grande com tela compartilhada nem nos
+  fixados: todo quadro fica em 16:9, do maior tamanho que cabe, e a grade fica centralizada (num
+  monitor largo, sobra borda dos lados em vez de cortar o vídeo em cima e embaixo). A tela
+  compartilhada aparece inteira, e a câmera de celular em pé aparece inteira com fundo, em vez de
+  virar uma faixa do rosto.
+
 ## [0.4.2] - 2026-12-14
 
 ### Corrigido
