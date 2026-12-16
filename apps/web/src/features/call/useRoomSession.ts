@@ -79,6 +79,7 @@ export interface RoomSession {
   chat: RoomChat;
   join: () => Promise<void>;
   leave: () => Promise<void>;
+  /** Depois de um erro: se falhou ao entrar, entra de novo; senão, consulta o acesso de novo. */
   retry: () => void;
 }
 
@@ -158,6 +159,9 @@ export function useRoomSession(
   phaseRef.current = state.phase.kind;
   // Nova tentativa de assinar a sala depois de uma recusa passageira (ver wireSocket).
   const subscribeRetryRef = useRef(0);
+  // A última falha foi na entrada (servidor de vídeo, conexão de mídia): "Tentar de novo" entra de
+  // novo direto, em vez de voltar para a tela de "Entrar na sala".
+  const retryJoinRef = useRef(false);
 
   const bump = useCallback(() => setParticipantsVersion((v) => v + 1), []);
 
@@ -437,6 +441,7 @@ export function useRoomSession(
   const join = useCallback(async () => {
     if (joinedRef.current) return;
     joinedRef.current = true;
+    retryJoinRef.current = false;
     teardown(); // reconexão: começa limpo
     dispatch({ type: 'JOIN_STARTED' });
     try {
@@ -494,6 +499,7 @@ export function useRoomSession(
         dispatch({ type: 'RECHECK' });
         return;
       }
+      retryJoinRef.current = true;
       if (err instanceof ApiError) {
         dispatch({ type: 'FAILED', code: err.code, message: describeError(err) });
         return;
@@ -584,11 +590,16 @@ export function useRoomSession(
   );
 
   const retry = useCallback(() => {
+    // Falhou ao entrar: entra de novo já (chamado no clique, o gesto ainda libera o áudio).
+    if (retryJoinRef.current) {
+      void join();
+      return;
+    }
     joinedRef.current = false;
     setAccessRetry(NO_ACCESS_RETRY);
     dispatch({ type: 'RETRY' });
     setAttempt((n) => n + 1);
-  }, []);
+  }, [join]);
 
   // Ao fechar a página ou trocar de sala, derruba as conexões.
   useEffect(

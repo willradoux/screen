@@ -508,12 +508,20 @@ describe('RoomPage: falhas ao entrar', () => {
     expect(await screen.findByRole('button', { name: /entrar na sala/i })).toBeInTheDocument();
   });
 
-  it('LiveKit fora do ar no join: erro com tentar de novo, e nada fica conectado', async () => {
+  it('LiveKit fora do ar no join: erro com tentar de novo, e tentar de novo pede a entrada outra vez', async () => {
     setup();
-    vi.spyOn(api.rooms, 'join').mockRejectedValue(apiError(502, 'LIVEKIT_UNAVAILABLE'));
+    const join = vi
+      .spyOn(api.rooms, 'join')
+      .mockRejectedValueOnce(apiError(502, 'LIVEKIT_UNAVAILABLE'))
+      .mockResolvedValue(joinResult());
     await userEvent.click(await screen.findByRole('button', { name: /entrar na sala/i }));
     expect(await screen.findByText(/servidor de vídeo está indisponível/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /tentar de novo/i })).toBeInTheDocument();
+    expect(lk.connect).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: /tentar de novo/i }));
+    await screen.findByRole('toolbar', { name: /controles da sala/i });
+    expect(join).toHaveBeenCalledTimes(2);
+    expect(lk.connect).toHaveBeenCalledTimes(1);
   });
 
   // Regressão: em produção o ICE do LiveKit falhava e a pessoa ficava presa em "Não foi possível
@@ -541,18 +549,48 @@ describe('RoomPage: falhas ao entrar', () => {
     warn.mockRestore();
   });
 
-  it('falha ao conectar no LiveKit: desfaz tudo e mostra erro; tentar de novo volta ao começo', async () => {
+  it('tentar de novo depois da falha de conexão entra na sala de novo (sem voltar pro "Entrar")', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     setup();
-    vi.spyOn(api.rooms, 'join').mockResolvedValue(joinResult());
+    const join = vi.spyOn(api.rooms, 'join').mockResolvedValue(joinResult());
     lk.connect.mockRejectedValueOnce(new Error('ICE failed'));
     await userEvent.click(await screen.findByRole('button', { name: /entrar na sala/i }));
+    await screen.findByText(/Não foi possível conectar à sala de vídeo/i);
+
+    const second = new FakeLk();
+    deps.createLiveKitRoom = () => second as unknown as LkRoom;
+    await userEvent.click(screen.getByRole('button', { name: /tentar de novo/i }));
+
+    await screen.findByRole('toolbar', { name: /controles da sala/i });
+    expect(join).toHaveBeenCalledTimes(2);
+    expect(second.connect).toHaveBeenCalledWith('wss://live.exemplo.com', 'tok-123');
+    // O clique em "Tentar de novo" conta como gesto: o áudio é liberado na hora.
+    expect(second.startAudio).toHaveBeenCalled();
+    expect(socket.emitted).toContainEqual({
+      event: 'room:subscribe',
+      payload: { roomId: ROOM_ID },
+    });
+    expect(screen.queryByRole('button', { name: /entrar na sala/i })).not.toBeInTheDocument();
+    vi.mocked(console.warn).mockRestore();
+  });
+
+  it('tentar de novo que falha outra vez continua na tela de erro, sem conexão pendurada', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    setup();
+    vi.spyOn(api.rooms, 'join').mockResolvedValue(joinResult());
+    lk.connect.mockRejectedValue(new Error('ICE failed'));
+    await userEvent.click(await screen.findByRole('button', { name: /entrar na sala/i }));
+    await screen.findByText(/Não foi possível conectar à sala de vídeo/i);
+
+    await userEvent.click(screen.getByRole('button', { name: /tentar de novo/i }));
+    await waitFor(() => expect(lk.connect).toHaveBeenCalledTimes(2));
     expect(
       await screen.findByText(/Não foi possível conectar à sala de vídeo/i),
     ).toBeInTheDocument();
-    expect(lk.disconnect).toHaveBeenCalled();
-
-    await userEvent.click(screen.getByRole('button', { name: /tentar de novo/i }));
-    expect(await screen.findByRole('button', { name: /entrar na sala/i })).toBeInTheDocument();
+    // Cada conexão que falhou foi derrubada (uma por tentativa).
+    expect(lk.disconnect).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('toolbar', { name: /controles da sala/i })).not.toBeInTheDocument();
+    vi.mocked(console.warn).mockRestore();
   });
 
   it('LiveKit recusa o token: diz que a entrada expirou e registra o motivo no console', async () => {

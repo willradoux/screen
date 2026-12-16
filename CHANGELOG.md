@@ -6,6 +6,12 @@ Versionamento: [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Corrigido
+
+- "Tentar de novo", quando a conexão com a sala de vídeo falha, agora entra na sala de novo de
+  verdade. Antes ele só voltava para a tela de entrada e era preciso clicar em "Entrar na sala"
+  outra vez.
+
 ### Alterado
 
 - A tela de login mostra quantas pessoas estão na voz e quantas salas estão ao vivo agora, no lugar
